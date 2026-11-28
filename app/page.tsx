@@ -57,7 +57,7 @@ export default async function Home() {
       href: '/google-reviews',
       badge: 'لتقييمات خرائط جوجل',
       title: 'كارت تقييمات جوجل',
-      pain: 'حوّل الزبون المبسوط عند الكاشير لتقييم 5 نجوم حقيقي في 3 ثواني بلمسة NFC أو مسحة QR.',
+      pain: 'افتح لعميلك نموذج التقييم الرسمي على جوجل ماب في 3 ثواني بلمسة NFC أو مسحة QR — بدون اختيار مسبق للنجوم أو فلترة.',
       cta: 'شوف كارت التقييمات',
       icon: <StarIcon size={20} />,
     },
@@ -421,26 +421,6 @@ export default async function Home() {
           </div>
         </section>
       </main>
-
-      <footer className="py-8 px-4 sm:px-6 border-t border-white/10 text-xs text-[#9A9AB0]">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <span>KUWI Smart Cards © 2026 جميع الحقوق محفوظة</span>
-          <div className="flex flex-wrap items-center justify-center gap-5">
-            <Link href="/individuals" className="hover:text-white transition min-h-[44px] inline-flex items-center">
-              الأفراد
-            </Link>
-            <Link href="/business" className="hover:text-white transition min-h-[44px] inline-flex items-center">
-              الشركات
-            </Link>
-            <Link href="/restaurants" className="hover:text-white transition min-h-[44px] inline-flex items-center">
-              ولاء المطاعم
-            </Link>
-            <Link href="/google-reviews" className="hover:text-white transition min-h-[44px] inline-flex items-center">
-              تقييمات جوجل
-            </Link>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

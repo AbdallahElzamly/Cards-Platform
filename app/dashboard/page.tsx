@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getServerSupabaseEnv } from '@/lib/env';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
+import { hasMerchantLoyaltyRole } from '@/lib/loyalty-auth';
 import UnifiedClientDashboard from '@/components/dashboard/UnifiedClientDashboard';
 import {
   BusinessCard,
@@ -294,6 +295,7 @@ export default async function UnifiedDashboardPage({
   }
 
   const isSuperAdmin = isSuperAdminEmail(user.email);
+  const canAccessLoyalty = hasMerchantLoyaltyRole(user);
   const params = await searchParams;
   if (isSuperAdmin && params.view !== 'personal') {
     redirect('/admin');
@@ -343,18 +345,20 @@ export default async function UnifiedDashboardPage({
       fleetCards = await enrichCardsList((fleetRaw || []) as Card[]);
     }
 
-    let lpQuery = supabaseAdmin
-      .from('loyalty_programs')
-      .select('id, slug, business_name')
-      .eq('is_active', true)
-      .order('created_at', { ascending: false });
+    if (canAccessLoyalty) {
+      let lpQuery = supabaseAdmin
+        .from('loyalty_programs')
+        .select('id, slug, business_name')
+        .eq('is_active', true)
+        .order('created_at', { ascending: false });
 
-    if (!isSuperAdmin) {
-      lpQuery = lpQuery.eq('owner_id', user.id);
+      if (!isSuperAdmin) {
+        lpQuery = lpQuery.eq('owner_id', user.id);
+      }
+
+      const { data: lpRows } = await lpQuery;
+      loyaltyPrograms = (lpRows || []) as Array<{ id: string; slug: string; business_name: string }>;
     }
-
-    const { data: lpRows } = await lpQuery;
-    loyaltyPrograms = (lpRows || []) as Array<{ id: string; slug: string; business_name: string }>;
   } catch (err) {
     console.error('UnifiedDashboardPage data error:', err);
     dataLoadError = true;
@@ -388,6 +392,7 @@ export default async function UnifiedDashboardPage({
       userEmail={user.email}
       defaultDisplayName={defaultDisplayName}
       isSuperAdmin={isSuperAdmin}
+      canAccessLoyalty={canAccessLoyalty}
     />
   );
 }

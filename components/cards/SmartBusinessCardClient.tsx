@@ -1072,7 +1072,14 @@ function SmartBusinessCardInner({
                 className={`w-full min-h-[48px] px-3.5 py-2.5 border rounded-xl text-base sm:text-sm focus:outline-none ${palette.inputBg}`}
               />
               <p className={`text-[11px] leading-relaxed ${palette.textMuted}`}>
-                اسمك ورقمك هيوصلوا لصاحب البطاقة عشان يتواصل معاك.
+                بإرسال اسمك ورقم موبايلك، أنت بتوافق على مشاركتهم مع صاحب البطاقة للتواصل معاك وفقاً لـ{' '}
+                <Link
+                  href="/privacy"
+                  className={`underline font-bold inline-flex items-center py-1 ${palette.textSecondary}`}
+                >
+                  سياسة الخصوصية
+                </Link>
+                .
               </p>
               <button
                 type="submit"

@@ -57,6 +57,7 @@ interface UnifiedClientDashboardProps {
   userEmail: string;
   defaultDisplayName?: string;
   isSuperAdmin: boolean;
+  canAccessLoyalty?: boolean;
 }
 
 type SectionKey = 'overview' | 'edit' | 'privacy' | 'share_qr' | 'leads' | 'companies';
@@ -107,11 +108,13 @@ export default function UnifiedClientDashboard({
   userEmail,
   defaultDisplayName = '',
   isSuperAdmin,
+  canAccessLoyalty = false,
 }: UnifiedClientDashboardProps) {
   const router = useRouter();
 
   const hasFleetAccess = isSuperAdmin || companies.length > 0;
-  const hasLoyaltyAccess = isSuperAdmin || loyaltyPrograms.length > 0;
+  const hasLoyaltyAccess =
+    Boolean(canAccessLoyalty) && (isSuperAdmin || loyaltyPrograms.length > 0);
   const isZeroCardIndividual =
     cards.length === 0 && !hasFleetAccess && !hasLoyaltyAccess && !isSuperAdmin;
 

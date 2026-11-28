@@ -7,14 +7,32 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { getServerSupabaseEnv } from '@/lib/env';
 import { consumeRateLimit } from '@/lib/rate-limit';
 
+export type AuthErrorCode =
+  | 'EMAIL_EXISTS'
+  | 'WRONG_CREDENTIALS'
+  | 'GOOGLE_ONLY_ACCOUNT'
+  | 'RATE_LIMITED'
+  | 'GENERIC';
+
 export interface AuthActionResult {
   success: boolean;
   error?: string;
+  errorCode?: AuthErrorCode;
   message?: string;
 }
 
 function hashEmailForLimit(email: string): string {
   return crypto.createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 24);
+}
+
+function isAlreadyRegisteredError(err: unknown): boolean {
+  const lower = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return (
+    lower.includes('user already registered') ||
+    lower.includes('already been registered') ||
+    lower.includes('already exists') ||
+    lower.includes('email_exists')
+  );
 }
 
 function mapSupabaseAuthError(err: unknown): string {
@@ -47,6 +65,72 @@ function mapSupabaseAuthError(err: unknown): string {
   return 'حصلت مشكلة أثناء تسجيل الدخول، جرب تاني.';
 }
 
+function isInvalidCredentialsError(err: unknown): boolean {
+  const lower = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  return (
+    lower.includes('invalid login credentials') ||
+    lower.includes('invalid_credentials') ||
+    lower.includes('invalid grant')
+  );
+}
+
+interface AdminUserRecord {
+  email?: string | null;
+  app_metadata?: { providers?: unknown } | null;
+  identities?: Array<{ provider?: string | null }> | null;
+}
+
+/**
+ * Checks whether an existing email belongs solely to a Google OAuth account (no email/password identity)
+ * using Supabase's filtered GoTrue Admin API so we never hint "email not confirmed".
+ */
+async function detectGoogleOnlyAccount(cleanEmail: string): Promise<boolean> {
+  try {
+    const env = getServerSupabaseEnv();
+    if (!env.isAdminConfigured || !cleanEmail) {
+      return false;
+    }
+
+    const res = await fetch(
+      `${env.url}/auth/v1/admin/users?filter=${encodeURIComponent(cleanEmail)}`,
+      {
+        method: 'GET',
+        headers: {
+          apikey: env.serviceKey,
+          Authorization: `Bearer ${env.serviceKey}`,
+        },
+        cache: 'no-store',
+      }
+    );
+
+    if (!res.ok) return false;
+    const payload = (await res.json()) as { users?: AdminUserRecord[] };
+    const matched = (payload.users || []).find(
+      (u) => (u.email || '').trim().toLowerCase() === cleanEmail
+    );
+    if (!matched) return false;
+
+    const providers = new Set<string>();
+    const rawProviders = matched.app_metadata?.providers;
+    if (Array.isArray(rawProviders)) {
+      for (const p of rawProviders) {
+        if (typeof p === 'string') providers.add(p.toLowerCase());
+      }
+    }
+    if (Array.isArray(matched.identities)) {
+      for (const ident of matched.identities) {
+        if (typeof ident?.provider === 'string') {
+          providers.add(ident.provider.toLowerCase());
+        }
+      }
+    }
+
+    return providers.has('google') && !providers.has('email');
+  } catch {
+    return false;
+  }
+}
+
 export async function merchantSignInAction(
   email: string,
   password: string
@@ -56,13 +140,18 @@ export async function merchantSignInAction(
     if (!env.isAuthConfigured) {
       return {
         success: false,
+        errorCode: 'GENERIC',
         error: `إعدادات Supabase غير مكتملة على السيرفر (${env.missingVars.join(', ')}).`,
       };
     }
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
-      return { success: false, error: 'اكتب الإيميل وكلمة السر الأول.' };
+      return {
+        success: false,
+        errorCode: 'WRONG_CREDENTIALS',
+        error: 'اكتب الإيميل وكلمة السر الأول.',
+      };
     }
 
     const emailKey = hashEmailForLimit(cleanEmail);
@@ -74,6 +163,7 @@ export async function merchantSignInAction(
     if (!ipLimit.allowed || !emailLimit.allowed) {
       return {
         success: false,
+        errorCode: 'RATE_LIMITED',
         error: 'محاولات دخول كتيرة في وقت قصير — استنى 15 دقيقة وجرب تاني.',
       };
     }
@@ -85,8 +175,25 @@ export async function merchantSignInAction(
     });
 
     if (error || !data.user) {
+      if (isInvalidCredentialsError(error)) {
+        const googleOnly = await detectGoogleOnlyAccount(cleanEmail);
+        if (googleOnly) {
+          return {
+            success: false,
+            errorCode: 'GOOGLE_ONLY_ACCOUNT',
+            error: 'الحساب ده متسجل بحساب Google — اضغط على «المتابعة بحساب Google» عشان تدخل.',
+          };
+        }
+        return {
+          success: false,
+          errorCode: 'WRONG_CREDENTIALS',
+          error: 'الإيميل أو كلمة السر غلط — اتأكد منهم أو اضغط «نسيت كلمة السر؟».',
+        };
+      }
+
       return {
         success: false,
+        errorCode: 'GENERIC',
         error: mapSupabaseAuthError(error),
       };
     }
@@ -99,8 +206,34 @@ export async function merchantSignInAction(
     console.error('merchantSignInAction error:', err);
     return {
       success: false,
+      errorCode: 'GENERIC',
       error: mapSupabaseAuthError(err),
     };
+  }
+}
+
+export async function checkPasswordResetRateLimitAction(
+  email: string
+): Promise<{ allowed: boolean; error?: string }> {
+  try {
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail) {
+      return { allowed: false, error: 'اكتب البريد الإلكتروني الأول.' };
+    }
+    const emailKey = hashEmailForLimit(cleanEmail);
+    const [ipLimit, emailLimit] = await Promise.all([
+      consumeRateLimit({ scope: 'auth_reset_ip', targetId: 'global', maxRequests: 10, windowSeconds: 900 }),
+      consumeRateLimit({ scope: 'auth_reset_email', targetId: emailKey, maxRequests: 4, windowSeconds: 900 }),
+    ]);
+    if (!ipLimit.allowed || !emailLimit.allowed) {
+      return {
+        allowed: false,
+        error: 'بعتّ طلبات تغيير كلمة سر كتيرة في وقت قصير — استنى 15 دقيقة وجرب تاني.',
+      };
+    }
+    return { allowed: true };
+  } catch {
+    return { allowed: true };
   }
 }
 
@@ -164,8 +297,16 @@ export async function merchantSignUpAction(
       });
 
       if (adminErr || !created.user) {
+        if (isAlreadyRegisteredError(adminErr)) {
+          return {
+            success: false,
+            errorCode: 'EMAIL_EXISTS',
+            error: 'الإيميل ده متسجل قبل كده بالفعل.',
+          };
+        }
         return {
           success: false,
+          errorCode: 'GENERIC',
           error: mapSupabaseAuthError(adminErr),
         };
       }
@@ -178,6 +319,7 @@ export async function merchantSignUpAction(
       if (signInErr) {
         return {
           success: false,
+          errorCode: 'GENERIC',
           error: mapSupabaseAuthError(signInErr),
         };
       }
@@ -201,13 +343,21 @@ export async function merchantSignUpAction(
     });
 
     if (error) {
-      return { success: false, error: mapSupabaseAuthError(error) };
+      if (isAlreadyRegisteredError(error)) {
+        return {
+          success: false,
+          errorCode: 'EMAIL_EXISTS',
+          error: 'الإيميل ده متسجل قبل كده بالفعل.',
+        };
+      }
+      return { success: false, errorCode: 'GENERIC', error: mapSupabaseAuthError(error) };
     }
 
     if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
       return {
         success: false,
-        error: 'الإيميل ده متسجل قبل كده — ادخل من تبويب «تسجيل الدخول».',
+        errorCode: 'EMAIL_EXISTS',
+        error: 'الإيميل ده متسجل قبل كده بالفعل.',
       };
     }
 

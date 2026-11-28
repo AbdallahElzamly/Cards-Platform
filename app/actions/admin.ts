@@ -682,6 +682,17 @@ export async function createLoyaltyProgramAction(formData: FormData): Promise<{
         };
       }
       resolvedOwnerId = ownerUser.id;
+
+      // Grant restaurant loyalty role only to newly assigned non-admin owners
+      if (!isSuperAdminEmail(ownerEmailRaw)) {
+        try {
+          await supabaseAdmin.auth.admin.updateUserById(ownerUser.id, {
+            app_metadata: { role: 'restaurant' },
+          });
+        } catch (roleErr) {
+          console.error('Assign restaurant role non-fatal error:', roleErr);
+        }
+      }
     }
 
     const rawColor = (formData.get('primary_color')?.toString() || '').trim();

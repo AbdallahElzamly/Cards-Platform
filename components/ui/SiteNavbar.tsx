@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { CloseIcon, MenuIcon } from '@/components/ui/Icons';
 
 interface SiteNavbarProps {
-  activePath?: '/' | '/individuals' | '/business' | '/restaurants' | '/google-reviews';
+  activePath?: string;
   isAuthenticated?: boolean;
   ctaHref?: string;
   ctaLabel?: string;

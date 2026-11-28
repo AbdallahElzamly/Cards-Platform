@@ -3,7 +3,11 @@
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { merchantSignInAction, merchantSignUpAction } from '@/app/actions/auth';
+import {
+  AuthErrorCode,
+  merchantSignInAction,
+  merchantSignUpAction,
+} from '@/app/actions/auth';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { getKuwiOrderHref } from '@/lib/brand-config';
 import { BuildingIcon, GoogleIcon, WhatsAppIcon } from '@/components/ui/Icons';
@@ -27,10 +31,10 @@ export default function MerchantLoginForm({
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(
     callbackError ? 'تعذر إكمال الدخول بحساب Google، جرب تاني أو استخدم الإيميل وكلمة السر.' : null
   );
+  const [errorCode, setErrorCode] = useState<AuthErrorCode | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [oauthPending, setOauthPending] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -42,6 +46,7 @@ export default function MerchantLoginForm({
 
   const handleGoogleSignIn = async () => {
     setErrorMsg(null);
+    setErrorCode(null);
     setSuccessMsg(null);
     const supabase = createSupabaseBrowserClient();
     if (!supabase) {
@@ -71,15 +76,17 @@ export default function MerchantLoginForm({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setErrorCode(null);
     setSuccessMsg(null);
 
     startTransition(async () => {
       const res =
         mode === 'signup'
-          ? await merchantSignUpAction(email, password, displayName)
+          ? await merchantSignUpAction(email, password)
           : await merchantSignInAction(email, password);
 
       if (!res.success) {
+        setErrorCode(res.errorCode || 'GENERIC');
         setErrorMsg(res.error || 'تعذر تسجيل الدخول، جرب تاني.');
         return;
       }
@@ -95,7 +102,7 @@ export default function MerchantLoginForm({
       className="min-h-screen kuwi-ambient-bg flex flex-col items-center justify-center p-4 sm:p-6 font-sans text-white"
       dir="rtl"
     >
-      <div className="w-full max-w-[440px] kuwi-glass rounded-3xl p-6 sm:p-8 flex flex-col gap-5">
+      <div className="w-full max-w-[440px] kuwi-glass rounded-3xl p-5 sm:p-8 flex flex-col gap-5">
         {/* Brand Header */}
         <div className="flex items-center justify-between">
           <Link href="/" className="inline-flex items-center gap-2.5 group min-h-[44px]">
@@ -113,12 +120,12 @@ export default function MerchantLoginForm({
         </div>
 
         <div>
-          <h1 className="text-2xl font-black text-white mb-1.5" style={{ textWrap: 'balance' }}>
+          <h1 className="text-xl sm:text-2xl font-black text-white mb-1.5" style={{ textWrap: 'balance' }}>
             {mode === 'signup' ? 'افتح حساب كارتك الذكي في ثانية' : 'ادخل على حسابك في KUWI'}
           </h1>
           <p className="text-sm text-[#C8C8D6] leading-relaxed" style={{ textWrap: 'pretty' }}>
             {mode === 'signup'
-              ? 'بدون تأكيد إيميل أو خطوات معقدة — سجل وابدأ بطاقتك فوراً.'
+              ? 'سجل بالإيميل وكلمة السر أو بحساب Google وابدأ تجهيز بطاقتك فوراً.'
               : 'ادخل عشان تعدّل بياناتك، تشوف زياراتك، وتتحكم في الخصوصية.'}
           </p>
         </div>
@@ -136,8 +143,32 @@ export default function MerchantLoginForm({
         )}
 
         {errorMsg && (
-          <div className="p-3.5 bg-rose-500/15 border border-rose-500/40 text-rose-200 rounded-2xl text-xs font-medium text-center leading-relaxed animate-loyalty-shake">
-            {errorMsg}
+          <div className="p-3.5 bg-rose-500/15 border border-rose-500/40 text-rose-200 rounded-2xl text-xs font-medium text-center leading-relaxed animate-loyalty-shake flex flex-col items-center gap-2">
+            <span>{errorMsg}</span>
+            {errorCode === 'EMAIL_EXISTS' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signin');
+                  setErrorMsg(null);
+                  setErrorCode(null);
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C8FF2E] text-[#0B0B0F] font-bold text-xs cursor-pointer hover:brightness-105 transition"
+              >
+                سجل دخول من هنا
+              </button>
+            )}
+            {errorCode === 'GOOGLE_ONLY_ACCOUNT' && (
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={oauthPending}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-white text-[#0B0B0F] font-bold text-xs inline-flex items-center gap-2 cursor-pointer hover:bg-neutral-100 transition"
+              >
+                <GoogleIcon size={16} />
+                <span>المتابعة بحساب Google</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -172,6 +203,7 @@ export default function MerchantLoginForm({
             onClick={() => {
               setMode('signin');
               setErrorMsg(null);
+              setErrorCode(null);
               setSuccessMsg(null);
             }}
             className={`min-h-[44px] py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
@@ -187,6 +219,7 @@ export default function MerchantLoginForm({
             onClick={() => {
               setMode('signup');
               setErrorMsg(null);
+              setErrorCode(null);
               setSuccessMsg(null);
             }}
             className={`min-h-[44px] py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
@@ -200,23 +233,6 @@ export default function MerchantLoginForm({
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
-          {mode === 'signup' && (
-            <div>
-              <label className="block text-xs font-medium text-[#C8C8D6] mb-1.5">
-                اسمك الكامل
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={80}
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="مثال: كريم محمود"
-                className="w-full px-4 py-3 text-sm kuwi-input"
-              />
-            </div>
-          )}
-
           <div>
             <label className="block text-xs font-medium text-[#C8C8D6] mb-1.5">
               البريد الإلكتروني
@@ -229,14 +245,24 @@ export default function MerchantLoginForm({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full px-4 py-3 text-sm font-mono text-left kuwi-input"
+              className="w-full px-4 py-3 text-base sm:text-sm font-mono text-left kuwi-input"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#C8C8D6] mb-1.5">
-              كلمة المرور
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="block text-xs font-medium text-[#C8C8D6]">
+                كلمة المرور
+              </label>
+              {mode === 'signin' && (
+                <Link
+                  href={`/auth/reset-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`}
+                  className="min-h-[44px] inline-flex items-center text-xs font-bold text-[#C8FF2E] hover:underline py-1"
+                >
+                  نسيت كلمة السر؟
+                </Link>
+              )}
+            </div>
             <input
               type="password"
               required
@@ -246,7 +272,7 @@ export default function MerchantLoginForm({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="6 خانات على الأقل"
-              className="w-full px-4 py-3 text-sm font-mono text-left kuwi-input"
+              className="w-full px-4 py-3 text-base sm:text-sm font-mono text-left kuwi-input"
             />
           </div>
 

@@ -7,12 +7,14 @@ import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { getServerSupabaseEnv } from '@/lib/env';
 import { generateRandomPin, hashDailyPin } from '@/lib/loyalty-crypto';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
+import { hasMerchantLoyaltyRole } from '@/lib/loyalty-auth';
 import { encodeRewardTermsAndMenu, validateMenuUrl } from '@/lib/loyalty-menu';
 import { LoyaltyProgram } from '@/types/loyalty';
 import { ChannelTapPoint, DailySeriesPoint, LeadSourcePoint } from '@/types/smart-cards';
 
 export type DashboardFailureReason =
   | 'UNAUTHENTICATED'
+  | 'FORBIDDEN_ROLE'
   | 'NO_LOYALTY_PROGRAM'
   | 'ENV_MISSING'
   | 'DB_PERMISSION_DENIED'
@@ -105,7 +107,7 @@ function computeWowPercent(current: number, previous: number): number | null {
 async function getAuthenticatedMerchantUser() {
   const env = getServerSupabaseEnv();
   if (!env.isAuthConfigured) {
-    return { user: null, envMissing: env.missingVars };
+    return { user: null, forbidden: false, envMissing: env.missingVars };
   }
 
   const supabase = await createSupabaseServerClient();
@@ -115,10 +117,14 @@ async function getAuthenticatedMerchantUser() {
   } = await supabase.auth.getUser();
 
   if (error || !user) {
-    return { user: null, envMissing: null };
+    return { user: null, forbidden: false, envMissing: null };
   }
 
-  return { user, envMissing: null };
+  return {
+    user,
+    forbidden: !hasMerchantLoyaltyRole(user),
+    envMissing: null,
+  };
 }
 
 export async function getMerchantLoyaltyDashboard(
@@ -134,12 +140,20 @@ export async function getMerchantLoyaltyDashboard(
       };
     }
 
-    const { user } = await getAuthenticatedMerchantUser();
+    const { user, forbidden } = await getAuthenticatedMerchantUser();
     if (!user) {
       return {
         success: false,
         reason: 'UNAUTHENTICATED',
         error: 'يرجى تسجيل الدخول للوصول إلى لوحة التحكم.',
+      };
+    }
+
+    if (forbidden) {
+      return {
+        success: false,
+        reason: 'FORBIDDEN_ROLE',
+        error: 'هذه اللوحة مخصصة لحسابات المطاعم والكافيهات المعتمدة فقط.',
       };
     }
 
@@ -530,9 +544,12 @@ export async function updateLoyaltyProgramSettings(formData: FormData): Promise<
   updatedProgram?: LoyaltyProgram;
 }> {
   try {
-    const { user } = await getAuthenticatedMerchantUser();
+    const { user, forbidden } = await getAuthenticatedMerchantUser();
     if (!user) {
       return { success: false, error: 'انتهت جلسة الدخول، يرجى تسجيل الدخول مجدداً.' };
+    }
+    if (forbidden) {
+      return { success: false, error: 'غير مصرح لك بتعديل إعدادات ولاء المطاعم.' };
     }
 
     const superAdmin = isSuperAdminEmail(user.email);
@@ -661,9 +678,12 @@ export async function rotateDailyPinAction(programId?: string): Promise<{
   rotatedAt?: string;
 }> {
   try {
-    const { user } = await getAuthenticatedMerchantUser();
+    const { user, forbidden } = await getAuthenticatedMerchantUser();
     if (!user) {
       return { success: false, error: 'يرجى تسجيل الدخول أولاً.' };
+    }
+    if (forbidden) {
+      return { success: false, error: 'غير مصرح لك بالوصول إلى كود الكاشير اليومي.' };
     }
 
     const superAdmin = isSuperAdminEmail(user.email);
@@ -724,9 +744,12 @@ export async function resetLoyaltyDemoAction(programId: string): Promise<{
   error?: string;
 }> {
   try {
-    const { user } = await getAuthenticatedMerchantUser();
+    const { user, forbidden } = await getAuthenticatedMerchantUser();
     if (!user) {
       return { success: false, error: 'يرجى تسجيل الدخول أولاً.' };
+    }
+    if (forbidden) {
+      return { success: false, error: 'غير مصرح لك بإعادة ضبط برامج الولاء.' };
     }
 
     const superAdmin = isSuperAdminEmail(user.email);

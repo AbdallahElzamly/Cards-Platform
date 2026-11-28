@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import SiteFooter from '@/components/ui/SiteFooter';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -21,7 +22,8 @@ export default function RootLayout({
   return (
     <html lang="ar" dir="rtl" className="h-full antialiased dark">
       <body className="font-sans min-h-full flex flex-col bg-[#0B0B0F] text-white selection:bg-[#C8FF2E] selection:text-[#0B0B0F] overflow-x-hidden">
-        {children}
+        <div className="flex-1 flex flex-col">{children}</div>
+        <SiteFooter />
       </body>
     </html>
   );

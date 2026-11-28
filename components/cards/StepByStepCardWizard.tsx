@@ -369,7 +369,7 @@ export default function StepByStepCardWizard({
                     اربط الكارت بحسابك عشان تعدّله في أي وقت
                   </h1>
                   <p className="text-sm text-[#C8C8D6] leading-relaxed">
-                    ادخل بضغطة واحدة بحساب Google أو الإيميل، وهنكمّل بيانات بطاقتك سؤال بسؤال من غير تأكيد إيميل.
+                    ادخل بضغطة واحدة بحساب Google أو الإيميل، وهنكمّل بيانات بطاقتك سؤال بسؤال.
                   </p>
                 </div>
 

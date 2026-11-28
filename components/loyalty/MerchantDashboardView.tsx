@@ -24,7 +24,10 @@ export default async function MerchantDashboardView({
     redirect(`/auth/login?redirect=${encodeURIComponent(target)}`);
   }
 
-  if (!result.success && result.reason === 'NO_LOYALTY_PROGRAM') {
+  if (
+    !result.success &&
+    (result.reason === 'NO_LOYALTY_PROGRAM' || result.reason === 'FORBIDDEN_ROLE')
+  ) {
     redirect('/dashboard');
   }
 

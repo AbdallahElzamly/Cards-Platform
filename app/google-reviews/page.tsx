@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { getIsAuthenticated } from '@/lib/auth-status';
 import { getKuwiOrderHref } from '@/lib/brand-config';
 import SiteNavbar from '@/components/ui/SiteNavbar';
+import KuwiReviewCardMockup from '@/components/marketing/KuwiReviewCardMockup';
 import NfcTapGuide from '@/components/marketing/NfcTapGuide';
 import {
   ArrowUpLeftIcon,
   CheckIcon,
-  QrCodeIcon,
   ShieldIcon,
   SparklesIcon,
   StarIcon,
@@ -17,7 +17,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'كارت تقييمات جوجل الذكي من KUWI — منافسك بياخد زباينك بسبب تقييماته؟',
   description:
-    'كارت KUWI الذكي لتقييمات خرائط جوجل بتقنية NFC و QR على نفس الكارت. حوّل عميلك المبسوط لتقييم 5 نجوم حقيقي في 3 ثواني قبل ما يخرج من الباب، بدون اشتراك سنوي وبضمان 365 يوم.',
+    'كارت KUWI الذكي لتقييمات خرائط جوجل بتقنية NFC و QR على نفس الكارت. يفتح نموذج التقييم الرسمي مباشرة في 3 ثواني بدون اختيار مسبق للنجوم أو فلترة، وبضمان 365 يوم.',
 };
 
 export default async function GoogleReviewsLandingPage() {
@@ -45,12 +45,12 @@ export default async function GoogleReviewsLandingPage() {
     {
       tag: 'آيفون • أندرويد • موبايلات قديمة',
       title: 'مفيش زبون هيقف يدوّر على اسمك أو يحمّل تطبيق',
-      desc: 'كارت KUWI بيجمع تقنية NFC للآيفون والأندرويد مع رمز QR مطبوع على الضهر لأي موبايل قديم. لمسة واحدة عند الكاشير وبتفتح نافذة الـ 5 نجوم في 3 ثواني.',
+      desc: 'كارت KUWI بيجمع تقنية NFC للآيفون والأندرويد مع رمز QR مطبوع على الضهر لأي موبايل قديم. لمسة واحدة عند الكاشير بتفتح نموذج التقييم الرسمي على جوجل ماب مباشرة بدون أي اختيار مسبق للنجوم أو فلترة.',
     },
     {
-      tag: 'بدون مخاطرة على صفحتك',
-      title: 'أمان 100% ضد مخالفات سياسة جوجل',
-      desc: 'لا فلترة مخالفة ولا حوافز تغلق حسابك على جوجل ماب. بتاخد تقييمات حقيقية من زباينك في المكان نفسه، ومعاها دليل المسموح والممنوع عشان تقييماتك ما تتمسحش أبداً.',
+      tag: 'التزام بسياسات جوجل',
+      title: 'بنمشي وفق سياسات جوجل + دليل المسموح والممنوع',
+      desc: 'بنلتزم بسياسات جوجل للتقييمات (بدون فلترة مخالفة أو اختيار مسبق للنجوم)، وبنبعتلك مع الكارت دليل «المسموح والممنوع» عشان فريقك يطلب تقييمات حقيقية من زباينك جوه المكان بشكل سليم.',
     },
   ];
 
@@ -67,8 +67,8 @@ export default async function GoogleReviewsLandingPage() {
     },
     {
       num: '03',
-      title: 'لمسة عند الكاشير ← تقييم في 3 ثواني',
-      desc: 'العميل المبسوط بيقرّب موبايله وهو مبتسم، يضغط الـ 5 نجوم، واسمك يطلع أعلى في جوجل ماب يوم بعد يوم.',
+      title: 'لمسة عند الكاشير ← نموذج التقييم الرسمي في 3 ثواني',
+      desc: 'العميل يقرّب موبايله عند الدفع، يفتحله نموذج التقييم العادي على جوجل ماب مباشرة عشان يكتب رأيه الحقيقي بكل سهولة.',
     },
   ];
 
@@ -97,7 +97,7 @@ export default async function GoogleReviewsLandingPage() {
       href: orderTeam,
       items: [
         '3 كروت KUWI الذكية (كارت للكاشير + كارتين للويتر أو الاستقبال عشان التقييم يتم في لحظتها)',
-        'هدية فحص Google Business Profile: مراجعة سريعة لصفحتك وتوصيات تطلعك في أول 3 نتائج',
+        'هدية فحص Google Business Profile: مراجعة سريعة لملف نشاطك وتوصيات عملية لتحسين اكتمال صفحتك ووضوح بياناتك',
         'هدية سكريبت الـ 10 ثواني للموظفين: إزاي يطلب التقييم بشياكة ومن غير إحراج',
         'هدية قوالب الردود الجاهزة بالمصري: ردود جاهزة على التقييمات والشكاوى توفر وقتك كل يوم',
         'هدية ورقة سياسة جوجل + تعديل الرابط مدى الحياة بدون اشتراك',
@@ -135,8 +135,8 @@ export default async function GoogleReviewsLandingPage() {
       a: 'أبداً. بتدفع تمن الكارت مرة واحدة بس، والربط والصفحة وتعديل اللينك مستقبلاً مجاني مدى الحياة من غير أي مصاريف مخفية.',
     },
     {
-      q: 'إزاي بتضمنوا إن التقييمات متتمسحش أو تخالف سياسة جوجل؟',
-      a: 'بنبعتلك مع الكارت ورقة «المسموح والممنوع في جوجل» عشان التقييمات تطلع 100% طبيعية وقانونية من زباينك جوه المكان، وده بيخلي تقييماتك ثابتة وبتزود ترتيبك بأمان.',
+      q: 'هل الكارت متوافق مع سياسة تقييمات جوجل؟',
+      a: 'نعم، بنلتزم بسياسات جوجل للتقييمات؛ الكارت بيفتح نموذج التقييم الرسمي مباشرة بدون اختيار مسبق للنجوم أو فلترة، وبنبعتلك مع الكارت دليل «المسموح والممنوع» عشان فريقك يطلب التقييم بشكل سليم من زباينك في المكان.',
     },
     {
       q: 'يعني إيه ضمان 365 يوم؟',
@@ -171,8 +171,8 @@ export default async function GoogleReviewsLandingPage() {
               </h1>
 
               <p className="text-base text-[#C8C8D6] leading-relaxed">
-                الزبون المبسوط بيمشي من عندك وينسى يقيّمك، إنما الزبون المتضايق بيدخل يكتب نجمة واحدة في ساعتها! بكارت{' '}
-                <strong className="text-white">KUWI الذكي</strong>، الكاشير بيقرّب الكارت من موبايل العميل المبسوط وهو لسه مبتسم — في 3 ثواني بالظبط بيفتحله صفحة الـ 5 نجوم على جوجل ماب قبل ما يخرج من الباب.
+                الزبون المبسوط بيمشي من عندك وينسى يقيّمك، إنما الزبون المتضايق بيدخل يكتب شكوته في ساعتها! بكارت{' '}
+                <strong className="text-white">KUWI الذكي</strong>، الكاشير بيقرّب الكارت من موبايل العميل عند الدفع — في 3 ثواني بالظبط بيفتحله نموذج التقييم الرسمي على جوجل ماب مباشرة بدون اختيار مسبق للنجوم أو فلترة.
               </p>
 
               {/* ONE Dominant Hero CTA */}
@@ -203,21 +203,13 @@ export default async function GoogleReviewsLandingPage() {
             </div>
 
             <div className="lg:col-span-6">
-              <div className="relative rounded-3xl overflow-hidden border border-[#7C3AED]/45 bg-[#7C3AED] p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/images/kuwi-google-review-card.jpg"
-                  alt="كارت تقييمات جوجل الذكي من KUWI — قرب تليفونك أو امسح الكود وقيّمنا"
-                  className="w-full h-auto rounded-2xl object-cover"
-                />
-                <div className="absolute bottom-5 right-5 left-5 bg-[#0B0B0F]/90 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-bold text-[#C8FF2E]">كارت KUWI الذكي (NFC + QR على الضهر)</div>
-                    <div className="text-[11px] text-[#C8C8D6]">
-                      تصميم عالي التباين يشد عين العميل • بيفتح نافذة التقييم مباشرة في 3 ثواني
-                    </div>
+              <div className="kuwi-glass rounded-3xl p-5 sm:p-8 flex flex-col gap-5">
+                <KuwiReviewCardMockup />
+                <div className="rounded-2xl bg-[#0B0B0F]/75 border border-white/10 px-4 py-3 text-right">
+                  <div className="text-xs font-bold text-[#C8FF2E]">كارت KUWI الذكي (NFC + QR على الضهر)</div>
+                  <div className="text-xs text-[#C8C8D6] mt-0.5 leading-relaxed">
+                    بيفتح نموذج التقييم الرسمي مباشرة في 3 ثواني بدون اختيار مسبق للنجوم أو فلترة.
                   </div>
-                  <QrCodeIcon size={20} className="text-[#C8FF2E] shrink-0" />
                 </div>
               </div>
             </div>
