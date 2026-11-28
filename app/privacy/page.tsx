@@ -33,11 +33,12 @@ export default async function PrivacyPage() {
           <section className="flex flex-col gap-2.5">
             <h2 className="text-base sm:text-lg font-black text-[#C8FF2E]">1. المتحكم في البيانات (Data Controller)</h2>
             <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">
-              المتحكم المسؤول عن معالجة البيانات على هذه المنصة هو: <strong className="text-white">KUWI — جمهورية مصر العربية</strong>. للتواصل المباشر بخصوص الخصوصية على البريد:{' '}
+              المتحكم المسؤول عن معالجة البيانات على هذه المنصة هو: <strong className="text-white">KUWI — جمهورية مصر العربية</strong>. للتواصل المباشر بخصوص الخصوصية على البريد:
+              <br />
               <a
                 href={`mailto:${KUWI_FOUNDER_EMAIL}`}
                 dir="ltr"
-                className="font-mono text-[#C8FF2E] underline break-all"
+                className="inline-block mt-1 font-mono text-[#C8FF2E] underline break-words"
               >
                 {KUWI_FOUNDER_EMAIL}
               </a>

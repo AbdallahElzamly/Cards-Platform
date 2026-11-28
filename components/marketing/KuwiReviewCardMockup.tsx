@@ -9,7 +9,7 @@ export default function KuwiReviewCardMockup() {
   return (
     <div className="w-full max-w-[400px] mx-auto flex flex-col items-center gap-4">
       <div
-        className="relative w-full aspect-[1.586/1] rounded-[24px] p-5 sm:p-6 overflow-hidden border border-white/15 shadow-[0_28px_60px_-20px_rgba(124,58,237,0.55)] transition-transform duration-300 hover:-translate-y-1"
+        className="relative w-full min-h-[205px] sm:min-h-0 sm:aspect-[1.586/1] rounded-[24px] p-4 sm:p-6 overflow-hidden border border-white/15 shadow-[0_28px_60px_-20px_rgba(124,58,237,0.55)] transition-transform duration-300 hover:-translate-y-1 flex flex-col"
         style={{
           background:
             side === 'front'
@@ -24,7 +24,7 @@ export default function KuwiReviewCardMockup() {
         />
 
         {side === 'front' ? (
-          <div className="relative h-full flex flex-col justify-between text-right">
+          <div className="relative flex-1 flex flex-col justify-between gap-4 text-right">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="w-8 h-8 rounded-lg bg-[#C8FF2E] text-[#0B0B0F] font-black text-sm flex items-center justify-center shrink-0">
@@ -78,9 +78,9 @@ export default function KuwiReviewCardMockup() {
             </div>
           </div>
         ) : (
-          <div className="relative h-full flex flex-col justify-between text-right">
+          <div className="relative flex-1 flex flex-col justify-between gap-4 text-right">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[#C8FF2E] px-2.5 py-1 rounded-full bg-[#C8FF2E]/10 border border-[#C8FF2E]/30">
+              <span className="text-[11px] sm:text-xs font-bold text-[#C8FF2E] px-2.5 py-1 rounded-full bg-[#C8FF2E]/10 border border-[#C8FF2E]/30">
                 ضهر الكارت • QR احتياطي
               </span>
               <span className="text-[11px] font-mono text-[#C8C8D6]" dir="ltr">
@@ -88,15 +88,17 @@ export default function KuwiReviewCardMockup() {
               </span>
             </div>
 
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex-1">
-                <div className="text-base font-black text-white mb-1">افتح نموذج التقييم الرسمي</div>
+            <div className="flex items-center justify-between gap-3 sm:gap-4">
+              <div className="flex-1 min-w-0">
+                <div className="text-sm sm:text-base font-black text-white mb-1">
+                  افتح نموذج التقييم الرسمي
+                </div>
                 <p className="text-xs text-[#C8C8D6] leading-relaxed">
-                  يمسح العميل الـ QR بالكاميرا فيفتح نموذج التقييم مباشرة بدون اختيار مسبق.
+                  يمسح العميل الـ QR فيفتح نموذج التقييم مباشرة بدون اختيار مسبق.
                 </p>
               </div>
-              <div className="w-20 h-20 rounded-2xl bg-white p-2 text-[#0B0B0F] flex items-center justify-center shrink-0 shadow-lg">
-                <QrCodeIcon size={58} strokeWidth={1.6} />
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white p-1.5 sm:p-2 text-[#0B0B0F] flex items-center justify-center shrink-0 shadow-lg">
+                <QrCodeIcon size={48} strokeWidth={1.6} />
               </div>
             </div>
           </div>

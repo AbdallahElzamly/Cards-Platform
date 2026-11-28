@@ -1060,7 +1060,8 @@ function SmartBusinessCardInner({
                 dir="ltr"
                 value={visitorPhone}
                 onChange={(e) => setVisitorPhone(e.target.value)}
-                placeholder="رقم الموبايل (01xxxxxxxxx)"
+                placeholder="رقم الموبايل (010...)"
+                aria-label="رقم الموبايل"
                 className={`w-full min-h-[48px] px-3.5 py-2.5 border rounded-xl text-base sm:text-sm font-mono text-left focus:outline-none ${palette.inputBg}`}
               />
               <input
