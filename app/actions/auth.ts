@@ -1,27 +1,20 @@
 'use server';
 
-import { headers } from 'next/headers';
+import crypto from 'crypto';
 import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { getServerSupabaseEnv } from '@/lib/env';
+import { consumeRateLimit } from '@/lib/rate-limit';
 
 export interface AuthActionResult {
   success: boolean;
   error?: string;
-  requiresEmailConfirmation?: boolean;
   message?: string;
 }
 
-async function getSiteOrigin(): Promise<string> {
-  const hdrs = await headers();
-  const forwardedHost = hdrs.get('x-forwarded-host') || hdrs.get('host');
-  const forwardedProto = hdrs.get('x-forwarded-proto') || 'https';
-  if (forwardedHost) {
-    const cleanHost = forwardedHost.split(',')[0].trim();
-    const proto = cleanHost.includes('localhost') || cleanHost.startsWith('127.') ? 'http' : forwardedProto.split(',')[0].trim();
-    return `${proto}://${cleanHost}`;
-  }
-  return (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+function hashEmailForLimit(email: string): string {
+  return crypto.createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 24);
 }
 
 function mapSupabaseAuthError(err: unknown): string {
@@ -30,31 +23,28 @@ function mapSupabaseAuthError(err: unknown): string {
 
   if (raw.startsWith('MISSING_SUPABASE_AUTH_ENV:')) {
     const vars = raw.split(':')[1] || '';
-    return `متغيرات الاتصال بقاعدة البيانات غير مضبوطة على السيرفر (${vars}). يرجى إضافتها في إعدادات السيرفر (Environment Variables) ثم إعادة النشر.`;
+    return `إعدادات الاتصال بقاعدة البيانات ناقصة على السيرفر (${vars}).`;
   }
   if (lower.includes('invalid login credentials')) {
-    return 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تأكد من البيانات أو أنشئ حساباً جديداً.';
+    return 'الإيميل أو كلمة السر غلط. اتأكد منهم أو اعمل حساب جديد في ثانية.';
   }
-  if (lower.includes('email not confirmed')) {
-    return 'حسابك محتاج تأكيد الإيميل الأول — افتح بريدك الإلكتروني واضغط على رابط التفعيل وبعدها سجل الدخول.';
-  }
-  if (lower.includes('user already registered') || lower.includes('already been registered')) {
-    return 'هذا البريد مسجل بالفعل، انتقل لتبويب «تسجيل الدخول» وادخل مباشرة.';
+  if (lower.includes('user already registered') || lower.includes('already been registered') || lower.includes('already exists')) {
+    return 'الإيميل ده متسجل قبل كده — ادخل من تبويب «تسجيل الدخول» أو كمّل بحساب Google.';
   }
   if (lower.includes('password should be at least')) {
-    return 'كلمة المرور يجب أن تتكون من 6 أحرف أو أرقام على الأقل.';
+    return 'كلمة السر لازم تكون 6 حروف أو أرقام على الأقل.';
   }
   if (lower.includes('rate limit') || lower.includes('too many requests')) {
-    return 'تم إرسال طلبات كثيرة في وقت قصير، يرجى الانتظار دقيقة والمحاولة مرة أخرى.';
+    return 'محاولات كتيرة في وقت قصير، استنى دقيقة وجرب تاني.';
   }
   if (lower.includes('database error')) {
-    return 'حدث خطأ في صلاحيات قاعدة بيانات Supabase. يرجى تشغيل ملف supabase/FIX_SUPABASE_PERMISSIONS.sql داخل Supabase SQL Editor.';
+    return 'في مشكلة في صلاحيات قاعدة البيانات — راجع ملف FIX_SUPABASE_PERMISSIONS.sql.';
   }
   if (lower.includes('fetch failed') || lower.includes('failed to fetch') || lower.includes('enotfound')) {
-    return 'تعذر الاتصال بخادم Supabase. تأكد من صحة رابط NEXT_PUBLIC_SUPABASE_URL وأن المشروع غير متوقف.';
+    return 'تعذر الاتصال بالسيرفر، اتأكد من الإنترنت وجرب تاني.';
   }
 
-  return 'حدث خطأ أثناء المصادقة. يرجى التحقق من البيانات والمحاولة مرة أخرى.';
+  return 'حصلت مشكلة أثناء تسجيل الدخول، جرب تاني.';
 }
 
 export async function merchantSignInAction(
@@ -66,13 +56,26 @@ export async function merchantSignInAction(
     if (!env.isAuthConfigured) {
       return {
         success: false,
-        error: `إعدادات Supabase غير مكتملة على السيرفر (${env.missingVars.join(', ')}). أضفها في إعدادات السيرفر (Environment Variables) ثم أعد النشر.`,
+        error: `إعدادات Supabase غير مكتملة على السيرفر (${env.missingVars.join(', ')}).`,
       };
     }
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
-      return { success: false, error: 'يرجى إدخال البريد الإلكتروني وكلمة المرور.' };
+      return { success: false, error: 'اكتب الإيميل وكلمة السر الأول.' };
+    }
+
+    const emailKey = hashEmailForLimit(cleanEmail);
+    const [ipLimit, emailLimit] = await Promise.all([
+      consumeRateLimit({ scope: 'auth_signin_ip', targetId: 'global', maxRequests: 15, windowSeconds: 900 }),
+      consumeRateLimit({ scope: 'auth_signin_email', targetId: emailKey, maxRequests: 8, windowSeconds: 900 }),
+    ]);
+
+    if (!ipLimit.allowed || !emailLimit.allowed) {
+      return {
+        success: false,
+        error: 'محاولات دخول كتيرة في وقت قصير — استنى 15 دقيقة وجرب تاني.',
+      };
     }
 
     const supabase = await createSupabaseServerClient();
@@ -82,10 +85,8 @@ export async function merchantSignInAction(
     });
 
     if (error || !data.user) {
-      const msg = error?.message?.toLowerCase() || '';
       return {
         success: false,
-        requiresEmailConfirmation: msg.includes('email not confirmed'),
         error: mapSupabaseAuthError(error),
       };
     }
@@ -104,9 +105,9 @@ export async function merchantSignInAction(
 }
 
 /**
- * Public signups ALWAYS create isolated Individual accounts (`account_kind: 'individual'`)
- * and enforce Supabase email verification (`emailRedirectTo`).
- * Company fleets and Restaurant loyalty programs are provisioned exclusively by Super Admin.
+ * Public signups create isolated Individual accounts (`account_kind: 'individual'`)
+ * and AUTO-CONFIRM the user via server-side Supabase Admin API so there is zero
+ * email-confirmation blocker. Rate limited per IP and per email hash.
  */
 export async function merchantSignUpAction(
   email: string,
@@ -118,27 +119,80 @@ export async function merchantSignUpAction(
     if (!env.isAuthConfigured) {
       return {
         success: false,
-        error: `إعدادات Supabase غير مكتملة على السيرفر (${env.missingVars.join(', ')}). أضفها في إعدادات السيرفر (Environment Variables) ثم أعد النشر.`,
+        error: `إعدادات Supabase غير مكتملة على السيرفر (${env.missingVars.join(', ')}).`,
       };
     }
 
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !password || password.length < 6) {
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { success: false, error: 'اكتب بريد إلكتروني صحيح.' };
+    }
+
+    if (!password || password.length < 6) {
       return {
         success: false,
-        error: 'يرجى إدخال بريد إلكتروني صحيح وكلمة مرور من 6 خانات على الأقل.',
+        error: 'كلمة السر لازم تكون 6 خانات على الأقل.',
+      };
+    }
+
+    const emailKey = hashEmailForLimit(cleanEmail);
+    const [ipLimit, emailLimit] = await Promise.all([
+      consumeRateLimit({ scope: 'auth_signup_ip', targetId: 'global', maxRequests: 5, windowSeconds: 900 }),
+      consumeRateLimit({ scope: 'auth_signup_email', targetId: emailKey, maxRequests: 3, windowSeconds: 900 }),
+    ]);
+
+    if (!ipLimit.allowed || !emailLimit.allowed) {
+      return {
+        success: false,
+        error: 'تم إرسال محاولات تسجيل كتيرة من جهازك — استنى 15 دقيقة وجرب تاني.',
       };
     }
 
     const trimmedName = displayName?.trim().slice(0, 80) || '';
-    const siteOrigin = await getSiteOrigin();
     const supabase = await createSupabaseServerClient();
 
+    if (env.isAdminConfigured) {
+      const admin = getSupabaseAdmin();
+      const { data: created, error: adminErr } = await admin.auth.admin.createUser({
+        email: cleanEmail,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: trimmedName || undefined,
+          account_kind: 'individual',
+        },
+      });
+
+      if (adminErr || !created.user) {
+        return {
+          success: false,
+          error: mapSupabaseAuthError(adminErr),
+        };
+      }
+
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password,
+      });
+
+      if (signInErr) {
+        return {
+          success: false,
+          error: mapSupabaseAuthError(signInErr),
+        };
+      }
+
+      return {
+        success: true,
+        message: 'حسابك اتفتح فوراً — جاري نقلك لتجهيز بطاقتك.',
+      };
+    }
+
+    // Fallback when service role key is absent in local dev (requires Confirm Email OFF in Supabase)
     const { data, error } = await supabase.auth.signUp({
       email: cleanEmail,
       password,
       options: {
-        emailRedirectTo: `${siteOrigin}/auth/callback?next=/dashboard`,
         data: {
           full_name: trimmedName || undefined,
           account_kind: 'individual',
@@ -147,25 +201,13 @@ export async function merchantSignUpAction(
     });
 
     if (error) {
-      return {
-        success: false,
-        error: mapSupabaseAuthError(error),
-      };
+      return { success: false, error: mapSupabaseAuthError(error) };
     }
 
-    // Supabase returns an empty identities array when email already exists with obfuscation enabled
     if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
       return {
         success: false,
-        error: 'هذا البريد مسجل بالفعل، انتقل لتبويب «تسجيل الدخول» أو راجع بريدك الإلكتروني.',
-      };
-    }
-
-    if (data.user && !data.session) {
-      return {
-        success: true,
-        requiresEmailConfirmation: true,
-        message: 'بعتنالك رابط تأكيد على بريدك الإلكتروني — افتح الإيميل واضغط على الرابط عشان تفعّل حسابك وتدخل على لوحتك.',
+        error: 'الإيميل ده متسجل قبل كده — ادخل من تبويب «تسجيل الدخول».',
       };
     }
 
@@ -175,52 +217,6 @@ export async function merchantSignUpAction(
     };
   } catch (err) {
     console.error('merchantSignUpAction error:', err);
-    return {
-      success: false,
-      error: mapSupabaseAuthError(err),
-    };
-  }
-}
-
-export async function resendConfirmationEmailAction(email: string): Promise<AuthActionResult> {
-  try {
-    const env = getServerSupabaseEnv();
-    if (!env.isAuthConfigured) {
-      return {
-        success: false,
-        error: `إعدادات Supabase غير مكتملة على السيرفر (${env.missingVars.join(', ')}).`,
-      };
-    }
-
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      return { success: false, error: 'أدخل بريدك الإلكتروني أولاً لإعادة إرسال رابط التفعيل.' };
-    }
-
-    const siteOrigin = await getSiteOrigin();
-    const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.auth.resend({
-      type: 'signup',
-      email: cleanEmail,
-      options: {
-        emailRedirectTo: `${siteOrigin}/auth/callback?next=/dashboard`,
-      },
-    });
-
-    if (error) {
-      return {
-        success: false,
-        error: mapSupabaseAuthError(error),
-      };
-    }
-
-    return {
-      success: true,
-      requiresEmailConfirmation: true,
-      message: 'تم إرسال رابط تأكيد جديد لبريدك الإلكتروني — تفقد الوارد أو مجلد الرسائل غير المرغوب فيها (Spam).',
-    };
-  } catch (err) {
-    console.error('resendConfirmationEmailAction error:', err);
     return {
       success: false,
       error: mapSupabaseAuthError(err),

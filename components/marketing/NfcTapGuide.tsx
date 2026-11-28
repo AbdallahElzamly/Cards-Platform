@@ -94,29 +94,29 @@ export default function NfcTapGuide({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-6">
-          <div className="bg-[#15151F] border border-white/10 rounded-3xl p-6 text-center">
+          <div className="kuwi-glass rounded-3xl p-6 text-center">
             <PhoneIllustration variant="iphone" />
-            <h3 className="text-xl font-bold text-white mt-4 mb-1">آيفون</h3>
-            <p className="text-sm font-semibold text-[#C8FF2E] mb-2">ضهر الجهاز من فوق</p>
-            <p className="text-xs text-neutral-300 leading-relaxed">
+            <h3 className="text-xl font-black text-white mt-4 mb-1">آيفون</h3>
+            <p className="text-sm font-bold text-[#C8FF2E] mb-2">ضهر الجهاز من فوق</p>
+            <p className="text-xs text-[#C8C8D6] leading-relaxed">
               قرّب الكارت من الحتة اللي فوق ورا الموبايل، جنب الكاميرا.
             </p>
           </div>
 
-          <div className="bg-[#15151F] border border-white/10 rounded-3xl p-6 text-center">
+          <div className="kuwi-glass rounded-3xl p-6 text-center">
             <PhoneIllustration variant="android" />
-            <h3 className="text-xl font-bold text-white mt-4 mb-1">أندرويد</h3>
-            <p className="text-sm font-semibold text-[#C8FF2E] mb-2">ضهر الجهاز من النص</p>
-            <p className="text-xs text-neutral-300 leading-relaxed">
+            <h3 className="text-xl font-black text-white mt-4 mb-1">أندرويد</h3>
+            <p className="text-sm font-bold text-[#C8FF2E] mb-2">ضهر الجهاز من النص</p>
+            <p className="text-xs text-[#C8C8D6] leading-relaxed">
               قرّب الكارت من نص ضهر الموبايل. بعض الموبايلات بتختلف شوية في المكان.
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-5 gap-5">
-          <div className="md:col-span-3 bg-[#15151F] border border-white/10 rounded-3xl p-6">
-            <h3 className="text-base font-bold text-white mb-4">لو الكارت ما اشتغلش من أول مرة</h3>
-            <ul className="space-y-3 text-xs sm:text-sm text-neutral-200">
+          <div className="md:col-span-3 kuwi-glass rounded-3xl p-6">
+            <h3 className="text-base font-black text-white mb-4">لو الكارت ما اشتغلش من أول مرة</h3>
+            <ul className="space-y-3 text-xs sm:text-sm text-[#C8C8D6]">
               {TIPS.map((tip) => (
                 <li key={tip} className="flex items-start gap-2">
                   <CheckIcon size={16} className="text-[#C8FF2E] shrink-0 mt-0.5" />
@@ -126,15 +126,15 @@ export default function NfcTapGuide({
             </ul>
           </div>
 
-          <div className="md:col-span-2 bg-[#181628] border border-[#C8FF2E]/60 rounded-3xl p-6 flex flex-col gap-3">
+          <div className="md:col-span-2 kuwi-glass border-[#C8FF2E]/45 rounded-3xl p-6 flex flex-col gap-3">
             <div className="flex items-center gap-2 text-[#C8FF2E]">
               <QrCodeIcon size={20} />
-              <h3 className="text-base font-bold">البديل المضمون: الـ QR</h3>
+              <h3 className="text-base font-black">البديل المضمون: الـ QR</h3>
             </div>
-            <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">
               على ضهر كل كارت KUWI رمز QR. لو موبايل الزبون قديم أو مفيهوش NFC، يفتح الكاميرا ويصوّر الرمز وتفتح نفس الصفحة.
             </p>
-            <p className="text-xs text-neutral-400 leading-relaxed">
+            <p className="text-xs text-[#9A9AB0] leading-relaxed">
               نصيحة للكاشير: قول للزبون جملة واحدة: «قرّب موبايلك من الكارت»، وأشّر له على المكان.
             </p>
           </div>

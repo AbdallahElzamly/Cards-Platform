@@ -104,16 +104,16 @@ export default function CompanyPortalClient({ company, cards }: CompanyPortalCli
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] font-sans p-4 sm:p-6 lg:p-8" dir="rtl">
+    <div className="min-h-screen kuwi-ambient-bg text-white font-sans p-4 sm:p-6 lg:p-8" dir="rtl">
       <div className="max-w-6xl mx-auto flex flex-col gap-6">
         {/* Company Header */}
-        <header className="bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <header className="kuwi-glass p-6 sm:p-8 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <span className="inline-block bg-neutral-100 border border-neutral-200 text-neutral-800 font-semibold text-xs px-3 py-1 rounded-full mb-2">
+            <span className="inline-block bg-[#7C3AED]/25 border border-[#7C3AED]/45 text-[#C8FF2E] font-bold text-xs px-3 py-1 rounded-full mb-2">
               بوابة إدارة أسطول الشركة
             </span>
-            <h1 className="text-2xl sm:text-3xl font-semibold text-neutral-950">{company.name}</h1>
-            <p className="text-xs text-neutral-500 font-mono mt-1">
+            <h1 className="text-2xl sm:text-3xl font-black text-white">{company.name}</h1>
+            <p className="text-xs text-[#C8C8D6] font-mono mt-1">
               الدفعة: {company.batch_name || 'الكل'} • المسؤول: {company.contact_email || 'إدارة الشركة'}
             </p>
           </div>
@@ -121,7 +121,7 @@ export default function CompanyPortalClient({ company, cards }: CompanyPortalCli
           <button
             type="button"
             onClick={handleExportLeads}
-            className="min-h-[46px] py-2.5 px-5 bg-[#181818] hover:bg-neutral-800 text-white font-semibold rounded-xl text-xs transition cursor-pointer"
+            className="min-h-[46px] py-2.5 px-5 kuwi-cta-lime rounded-xl text-xs cursor-pointer"
           >
             تصدير تقارير العملاء (CSV / Excel)
           </button>

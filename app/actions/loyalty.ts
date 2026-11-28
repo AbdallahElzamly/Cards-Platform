@@ -1,8 +1,10 @@
 'use server';
 
+import crypto from 'crypto';
 import { cookies, headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
+import { consumeRateLimit } from '@/lib/rate-limit';
 import {
   normalizeEgyptianPhone,
   normalizePinDigits,
@@ -52,6 +54,7 @@ function toPublicProgram(program: LoyaltyProgram | PublicLoyaltyProgram): Public
     min_bill_egp: program.min_bill_egp,
     reward_title: program.reward_title,
     reward_terms: program.reward_terms,
+    menu_url: program.menu_url ?? null,
     cooldown_hours: program.cooldown_hours,
     is_active: program.is_active,
     v2_scratch_enabled: program.v2_scratch_enabled,
@@ -63,10 +66,33 @@ function toPublicProgram(program: LoyaltyProgram | PublicLoyaltyProgram): Public
 async function getHashedClientIp(): Promise<string> {
   const hdrs = await headers();
   const rawIp =
+    hdrs.get('cf-connecting-ip') ||
     hdrs.get('x-forwarded-for') ||
     hdrs.get('x-real-ip') ||
     'unknown';
   return hashIpAddress(rawIp);
+}
+
+/**
+ * Stable per-device token stored in an HttpOnly cookie + IP hash fallback,
+ * used for strict per-device PIN rate limiting.
+ */
+async function getOrCreateDeviceKey(ipHash: string): Promise<string> {
+  const cookieStore = await cookies();
+  let deviceId = cookieStore.get('kuwi_loyalty_dev')?.value?.trim() || '';
+  if (!deviceId || deviceId.length < 12) {
+    deviceId = crypto.randomUUID();
+    cookieStore.set({
+      name: 'kuwi_loyalty_dev',
+      value: deviceId,
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 60 * 60 * 24 * 365,
+      path: '/',
+    });
+  }
+  return `${deviceId.slice(0, 24)}:${ipHash.slice(0, 12)}`;
 }
 
 function sanitizeTableCode(tableCode?: string | null): string | null {
@@ -99,60 +125,87 @@ function calculateCooldown(lastVisitAt: string | null, cooldownHours: number) {
 }
 
 /**
- * Checks 5-attempts-per-15-minutes rate limit and verifies the 4-digit Cashier PIN.
+ * Enforces mandatory 4-digit Cashier PIN with dual rate limiting:
+ * 1) Per phone/member (5 failed attempts / 15 min)
+ * 2) Per device (5 failed attempts / 15 min)
  */
 async function checkRateLimitAndVerifyPin(
   program: LoyaltyProgram,
-  actorKey: string,
+  subjectKey: string,
+  deviceKey: string,
   rawPin: string
 ): Promise<{ ok: boolean; error?: string }> {
   const normalizedPin = normalizePinDigits(rawPin);
   if (!normalizedPin) {
-    return { ok: false, error: 'يرجى إدخال كود الكاشير المكون من 4 أرقام.' };
+    return {
+      ok: false,
+      error: 'لازم تكتب كود الكاشير اليومي (4 أرقام) — رقم الموبايل لوحده ما بيضيفش ختم.',
+    };
   }
 
   const admin = getSupabaseAdmin();
   const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
 
-  const { count: failedCount } = await admin
-    .from('loyalty_pin_attempts')
-    .select('*', { count: 'exact', head: true })
-    .eq('program_id', program.id)
-    .eq('actor_key', actorKey)
-    .gte('attempted_at', fifteenMinsAgo);
+  const [{ count: failedPhoneCount }, { count: failedDeviceCount }] = await Promise.all([
+    admin
+      .from('loyalty_pin_attempts')
+      .select('*', { count: 'exact', head: true })
+      .eq('program_id', program.id)
+      .eq('actor_key', `p:${subjectKey}`)
+      .gte('attempted_at', fifteenMinsAgo),
+    admin
+      .from('loyalty_pin_attempts')
+      .select('*', { count: 'exact', head: true })
+      .eq('program_id', program.id)
+      .eq('actor_key', `d:${deviceKey}`)
+      .gte('attempted_at', fifteenMinsAgo),
+  ]);
 
-  if ((failedCount || 0) >= 5) {
+  if ((failedPhoneCount || 0) >= 5 || (failedDeviceCount || 0) >= 5) {
     return {
       ok: false,
-      error: 'محاولات كتير غلط، استنى 15 دقيقة وجرب تاني أو راجع الكاشير.',
+      error: 'محاولات كود كاشير غلط كتيرة — استنى 15 دقيقة وجرب تاني أو راجع الكاشير.',
     };
   }
 
   const isValid = verifyDailyPin(normalizedPin, program.id, program.daily_pin_hash);
   if (!isValid) {
-    await admin.from('loyalty_pin_attempts').insert({
-      program_id: program.id,
-      actor_key: actorKey,
-    });
+    // Also record in distributed rate_limit_events + loyalty_pin_attempts
+    await Promise.all([
+      admin.from('loyalty_pin_attempts').insert([
+        { program_id: program.id, actor_key: `p:${subjectKey}` },
+        { program_id: program.id, actor_key: `d:${deviceKey}` },
+      ]),
+      consumeRateLimit({
+        scope: 'loyalty_pin_phone',
+        targetId: `${program.id}:${subjectKey}`,
+        maxRequests: 5,
+        windowSeconds: 900,
+      }),
+      consumeRateLimit({
+        scope: 'loyalty_pin_device',
+        targetId: `${program.id}:${deviceKey}`,
+        maxRequests: 5,
+        windowSeconds: 900,
+      }),
+    ]);
+
     return {
       ok: false,
-      error: 'الكود غير صحيح، راجع الكاشير وجرب تاني',
+      error: 'كود الكاشير غلط — اسأل الكاشير عن كود النهاردة وجرب تاني.',
     };
   }
 
-  // Opportunistically clean up failed attempts for this actor on valid PIN
+  // Clear failed attempts on valid PIN
   await admin
     .from('loyalty_pin_attempts')
     .delete()
     .eq('program_id', program.id)
-    .eq('actor_key', actorKey);
+    .in('actor_key', [`p:${subjectKey}`, `d:${deviceKey}`]);
 
   return { ok: true };
 }
 
-/**
- * Shared visit stamping & 6th-visit voucher issuance logic for both new and returning customers.
- */
 async function applyStampOrReturnState(
   program: LoyaltyProgram,
   member: LoyaltyMember,
@@ -162,7 +215,6 @@ async function applyStampOrReturnState(
 ): Promise<LoyaltyActionResult> {
   const admin = getSupabaseAdmin();
 
-  // 1. Check active unredeemed voucher first (S07)
   const { data: existingVoucher } = await admin
     .from('loyalty_vouchers')
     .select('*')
@@ -182,7 +234,6 @@ async function applyStampOrReturnState(
     };
   }
 
-  // 2. Check server-side cooldown window (S05)
   const cooldown = calculateCooldown(member.last_visit_at, program.cooldown_hours);
   if (cooldown.inCooldown) {
     await setSessionCookie(slug, member.id, program.id);
@@ -197,7 +248,6 @@ async function applyStampOrReturnState(
     };
   }
 
-  // 3. Award stamp & record immutable visit log
   const nextStamps = Math.min(member.current_stamps + 1, program.stamps_required);
   const safeTable = sanitizeTableCode(tableCode);
   const nowIso = new Date().toISOString();
@@ -213,7 +263,7 @@ async function applyStampOrReturnState(
 
   if (visitError) {
     console.error('loyalty_visits insert error:', visitError);
-    return { success: false, error: 'تعذر تسجيل الزيارة حالياً، يرجى المحاولة مرة أخرى.' };
+    return { success: false, error: 'تعذر تسجيل الزيارة حالياً، جرب تاني.' };
   }
 
   const { data: updatedMember, error: memberUpdateError } = await admin
@@ -229,10 +279,9 @@ async function applyStampOrReturnState(
 
   if (memberUpdateError || !updatedMember) {
     console.error('loyalty_members update error:', memberUpdateError);
-    return { success: false, error: 'تعذر تحديث بطاقة الأختام، يرجى المحاولة مرة أخرى.' };
+    return { success: false, error: 'تعذر تحديث بطاقة الأختام، جرب تاني.' };
   }
 
-  // 4. Issue Golden Voucher atomically if stamps_required reached
   let issuedVoucher: LoyaltyVoucher | null = null;
   if (updatedMember.current_stamps >= program.stamps_required) {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -269,7 +318,7 @@ async function applyStampOrReturnState(
 }
 
 /**
- * 1. First-visit registration OR returning phone recovery + stamp (S02 -> S03 -> S04/S05/S07).
+ * 1. First-visit registration + stamp (STRICTLY requires valid 4-digit Cashier PIN).
  */
 export async function lookupOrRegisterAndStamp(
   slug: string,
@@ -288,7 +337,7 @@ export async function lookupOrRegisterAndStamp(
     if (!canonicalPhone) {
       return {
         success: false,
-        error: 'رقم الموبايل غير صحيح، تأكد من إدخال رقم مصري مكون من 11 رقم (مثال: 01012345678).',
+        error: 'رقم الموبايل غلط — اكتب رقم مصري من 11 رقم (مثال: 01012345678).',
       };
     }
 
@@ -307,17 +356,21 @@ export async function lookupOrRegisterAndStamp(
     const phoneHash = hashPhone(canonicalPhone);
     const phoneLast4 = canonicalPhone.slice(-4);
     const ipHash = await getHashedClientIp();
-    const actorKey = `${ipHash}:${phoneHash.slice(0, 24)}`;
+    const deviceKey = await getOrCreateDeviceKey(ipHash);
 
-    // Verify PIN with server-side rate limit
-    const pinCheck = await checkRateLimitAndVerifyPin(program, actorKey, pin);
+    // Server-enforced Cashier PIN check with per-phone & per-device rate limiting
+    const pinCheck = await checkRateLimitAndVerifyPin(
+      program,
+      phoneHash.slice(0, 24),
+      deviceKey,
+      pin
+    );
     if (!pinCheck.ok) {
       return { success: false, error: pinCheck.error };
     }
 
     const cleanName = firstName ? firstName.trim().slice(0, 30) : '';
 
-    // Lookup existing member by (program_id, phone_hash)
     let { data: member } = await admin
       .from('loyalty_members')
       .select('*')
@@ -329,7 +382,7 @@ export async function lookupOrRegisterAndStamp(
       if (consentAccepted === false) {
         return {
           success: false,
-          error: 'يرجى الموافقة على حفظ رقم موبايلك لدى المطعم لتسجيل زياراتك والتواصل معك بعروض برنامج الولاء.',
+          error: 'وافق على حفظ رقم موبايلك عشان نسجّل أختامك في المطعم.',
         };
       }
 
@@ -350,11 +403,10 @@ export async function lookupOrRegisterAndStamp(
 
       if (insertError || !createdMember) {
         console.error('loyalty_members insert error:', insertError);
-        return { success: false, error: 'حدث خطأ أثناء إنشاء بطاقتك، يرجى المحاولة مرة أخرى.' };
+        return { success: false, error: 'حصلت مشكلة أثناء إنشاء بطاقتك، جرب تاني.' };
       }
       member = createdMember;
     } else {
-      // Update phone or first_name if changed
       const updates: { first_name?: string; phone?: string } = {};
       if (cleanName && cleanName !== member.first_name) updates.first_name = cleanName;
       if (!member.phone || member.phone !== canonicalPhone) updates.phone = canonicalPhone;
@@ -373,12 +425,12 @@ export async function lookupOrRegisterAndStamp(
     return await applyStampOrReturnState(program, member, slug, tableCode, ipHash);
   } catch (err) {
     console.error('lookupOrRegisterAndStamp error:', err);
-    return { success: false, error: 'المطعم غير متاح حالياً أو الاتصال ضعيف، حاول مرة أخرى.' };
+    return { success: false, error: 'المطعم غير متاح حالياً أو الإنترنت ضعيف، جرب تاني.' };
   }
 }
 
 /**
- * 2. Returning customer 1-tap stamp using verified HttpOnly signed cookie (< 4s UX).
+ * 2. Returning customer stamp using remembered HttpOnly session cookie + Cashier PIN.
  */
 export async function stampReturningMemberAction(
   slug: string,
@@ -395,7 +447,7 @@ export async function stampReturningMemberAction(
     if (!token) {
       return {
         success: false,
-        error: 'انتهت الجلسة، يرجى إدخال رقم موبايلك مرة واحدة لاسترجاع أختامك.',
+        error: 'الجلسة انتهت، اكتب رقم موبايلك مرة واحدة لاسترجاع أختامك.',
       };
     }
 
@@ -404,7 +456,7 @@ export async function stampReturningMemberAction(
       cookieStore.delete(`loyalty_sess_${slug}`);
       return {
         success: false,
-        error: 'جلسة غير صالحة، يرجى إدخال رقم موبايلك لاسترجاع بطاقتك.',
+        error: 'جلسة غير صالحة، اكتب رقم موبايلك لاسترجاع بطاقتك.',
       };
     }
 
@@ -432,14 +484,19 @@ export async function stampReturningMemberAction(
       cookieStore.delete(`loyalty_sess_${slug}`);
       return {
         success: false,
-        error: 'لم نتمكن من العثور على البطاقة، يرجى التسجيل برقم الموبايل.',
+        error: 'لم نجد البطاقة، سجل برقم الموبايل.',
       };
     }
 
     const ipHash = await getHashedClientIp();
-    const actorKey = `${ipHash}:m:${member.id}`;
+    const deviceKey = await getOrCreateDeviceKey(ipHash);
 
-    const pinCheck = await checkRateLimitAndVerifyPin(program, actorKey, pin);
+    const pinCheck = await checkRateLimitAndVerifyPin(
+      program,
+      member.phone_hash ? member.phone_hash.slice(0, 24) : member.id,
+      deviceKey,
+      pin
+    );
     if (!pinCheck.ok) {
       return { success: false, error: pinCheck.error };
     }
@@ -447,7 +504,7 @@ export async function stampReturningMemberAction(
     return await applyStampOrReturnState(program, member, slug, tableCode, ipHash);
   } catch (err) {
     console.error('stampReturningMemberAction error:', err);
-    return { success: false, error: 'حدث خطأ مؤقت، يرجى المحاولة مرة أخرى.' };
+    return { success: false, error: 'حصل خطأ مؤقت، جرب تاني.' };
   }
 }
 
@@ -520,7 +577,7 @@ export async function getMemberCardState(slug: string): Promise<LoyaltyActionRes
 }
 
 /**
- * 4. Atomic Cashier Redemption for 6th-Visit Golden Voucher (S07).
+ * 4. Atomic Cashier Redemption for Free Meal Voucher.
  */
 export async function redeemVoucherAction(
   slug: string,
@@ -546,15 +603,13 @@ export async function redeemVoucherAction(
     }
 
     const ipHash = await getHashedClientIp();
-    const actorKey = `${ipHash}:v:${voucherId}`;
+    const deviceKey = await getOrCreateDeviceKey(ipHash);
 
-    // Rate-limited Cashier PIN verification
-    const pinCheck = await checkRateLimitAndVerifyPin(program, actorKey, pin);
+    const pinCheck = await checkRateLimitAndVerifyPin(program, `v:${voucherId}`, deviceKey, pin);
     if (!pinCheck.ok) {
       return { success: false, error: pinCheck.error };
     }
 
-    // Confirm voucher belongs to this program
     const { data: voucherRow } = await admin
       .from('loyalty_vouchers')
       .select('id, program_id, member_id, status')
@@ -563,7 +618,7 @@ export async function redeemVoucherAction(
       .maybeSingle();
 
     if (!voucherRow || voucherRow.status !== 'active') {
-      return { success: false, error: 'القسيمة تم صرفها مسبقاً أو غير صالحة.' };
+      return { success: false, error: 'القسيمة اتصرفت قبل كده أو غير صالحة.' };
     }
 
     const { data: rpcResult, error: rpcError } = await admin.rpc('redeem_loyalty_voucher', {
@@ -573,7 +628,7 @@ export async function redeemVoucherAction(
 
     if (rpcError) {
       console.error('redeem_loyalty_voucher RPC error:', rpcError);
-      return { success: false, error: 'تعذر تأكيد الصرف حالياً، يرجى المحاولة مرة أخرى.' };
+      return { success: false, error: 'تعذر تأكيد الصرف حالياً، جرب تاني.' };
     }
 
     const result = Array.isArray(rpcResult) ? rpcResult[0] : rpcResult;
@@ -595,14 +650,12 @@ export async function redeemVoucherAction(
     };
   } catch (err) {
     console.error('redeemVoucherAction error:', err);
-    return { success: false, error: 'حدث خطأ أثناء صرف القسيمة.' };
+    return { success: false, error: 'حصل خطأ أثناء صرف القسيمة.' };
   }
 }
 
 /**
- * 5. Instant Card Recovery by Phone Number (when customer clears cookies or switches phones).
- * Restores the 365-day HttpOnly signed cookie & displays existing stamps/vouchers
- * WITHOUT awarding a stamp or burning a voucher (Cashier PIN still required for stamping/redemption).
+ * 5. Read-only Card Recovery by Phone (never awards a stamp without Cashier PIN).
  */
 export async function recoverMemberCardByPhoneAction(
   slug: string,
@@ -617,7 +670,7 @@ export async function recoverMemberCardByPhoneAction(
     if (!canonicalPhone) {
       return {
         success: false,
-        error: 'رقم الموبايل غير صحيح، تأكد من إدخال رقم مصري مكون من 11 رقم (مثال: 01012345678).',
+        error: 'رقم الموبايل غلط — اكتب رقم مصري من 11 رقم (مثال: 01012345678).',
       };
     }
 
@@ -632,9 +685,9 @@ export async function recoverMemberCardByPhoneAction(
       return { success: false, error: 'المطعم غير متاح حالياً.' };
     }
 
-    // Rate-limit failed phone lookups per IP (max 8 misses per 15 mins) to prevent enumeration
     const ipHash = await getHashedClientIp();
-    const lookupActorKey = `${ipHash}:recover`;
+    const deviceKey = await getOrCreateDeviceKey(ipHash);
+    const lookupActorKey = `recover:${deviceKey}`;
     const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000).toISOString();
 
     const { count: recentMisses } = await admin
@@ -647,7 +700,7 @@ export async function recoverMemberCardByPhoneAction(
     if ((recentMisses || 0) >= 8) {
       return {
         success: false,
-        error: 'محاولات بحث كثيرة، يرجى الانتظار دقائق قليلة والمحاولة مرة أخرى.',
+        error: 'محاولات بحث كتيرة، استنى دقايق وجرب تاني.',
       };
     }
 
@@ -667,7 +720,7 @@ export async function recoverMemberCardByPhoneAction(
       return {
         success: false,
         notFoundInProgram: true,
-        error: 'لم نجد أختاماً سابقة بهذا الرقم في هذا المطعم. يمكنك البدء كعضو جديد وختم زيارتك الأولى!',
+        error: 'مالقيناش أختام بالرقم ده هنا — سجل كعميل جديد بكود الكاشير.',
       };
     }
 
@@ -699,13 +752,10 @@ export async function recoverMemberCardByPhoneAction(
     };
   } catch (err) {
     console.error('recoverMemberCardByPhoneAction error:', err);
-    return { success: false, error: 'تعذر استرجاع البطاقة حالياً، يرجى المحاولة مرة أخرى.' };
+    return { success: false, error: 'تعذر استرجاع البطاقة حالياً، جرب تاني.' };
   }
 }
 
-/**
- * 6. Safely clear customer session cookie ("تبديل الرقم / مش أنا؟").
- */
 export async function switchAccountAction(slug: string): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(`loyalty_sess_${slug}`);

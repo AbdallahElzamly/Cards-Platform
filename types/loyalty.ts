@@ -13,6 +13,7 @@ export interface LoyaltyProgram {
   min_bill_egp: number;
   reward_title: string;
   reward_terms: string;
+  menu_url?: string | null;
   cooldown_hours: number;
   daily_pin_hash: string;
   daily_pin_display: string;

@@ -22,7 +22,6 @@ export default async function ActivateCardPage({ params }: PageProps) {
 
   const normalizedCode = decodeURIComponent(code).trim().toUpperCase();
 
-  // 1. Fetch card + any pre-provisioned business_card
   const { data: card, error } = await supabaseAdmin
     .from('cards')
     .select('*')
@@ -31,17 +30,17 @@ export default async function ActivateCardPage({ params }: PageProps) {
 
   if (error || !card) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4 font-sans" dir="rtl">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-neutral-200 p-8 text-center">
-          <h1 className="text-xl font-semibold text-neutral-950 mb-2">الكارت غير مسجل في النظام</h1>
-          <p className="text-sm text-neutral-600 mb-6">
-            الكود ({normalizedCode}) غير موجود في قاعدة البيانات. تأكد من صحة الكود المطبوع على البطاقة.
+      <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+        <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center">
+          <h1 className="text-xl font-black text-white mb-2">الكارت غير مسجل في النظام</h1>
+          <p className="text-sm text-[#C8C8D6] mb-6">
+            الكود ({normalizedCode}) مش موجود في قاعدة البيانات. اتأكد من الكود المطبوع على الكارت.
           </p>
           <Link
             href="/"
-            className="inline-flex min-h-[44px] items-center justify-center px-6 py-2.5 bg-[#181818] text-white text-sm font-semibold rounded-xl"
+            className="inline-flex min-h-[46px] items-center justify-center px-6 py-2.5 kuwi-cta-lime text-sm rounded-xl"
           >
-            العودة للرئيسية
+            الرجوع للرئيسية
           </Link>
         </div>
       </div>
@@ -50,10 +49,10 @@ export default async function ActivateCardPage({ params }: PageProps) {
 
   if (card.status === 'suspended') {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4 font-sans" dir="rtl">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-neutral-200 p-8 text-center">
-          <h1 className="text-xl font-semibold text-neutral-950 mb-2">هذا الكارت موقوف حالياً</h1>
-          <p className="text-sm text-neutral-600">تواصل مع الإدارة لإعادة التفعيل.</p>
+      <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+        <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center">
+          <h1 className="text-xl font-black text-white mb-2">هذا الكارت موقوف حالياً</h1>
+          <p className="text-sm text-[#C8C8D6]">تواصل مع فريق KUWI لإعادة التفعيل.</p>
         </div>
       </div>
     );
@@ -65,7 +64,6 @@ export default async function ActivateCardPage({ params }: PageProps) {
     .eq('card_id', card.id)
     .maybeSingle();
 
-  // 2. Check current authenticated user if any
   let currentUser: { id: string; email?: string | null } | null = null;
   const env = getServerSupabaseEnv();
   if (env.isAuthConfigured) {
@@ -83,7 +81,6 @@ export default async function ActivateCardPage({ params }: PageProps) {
   const socials = parseSocialLinks(existingBc?.social_links);
   const isAdminProvisioned = Boolean(socials.admin_provisioned);
 
-  // If the authenticated owner (or Super Admin) revisits an already-activated card, send them straight to /dashboard
   if (
     card.status === 'active' &&
     card.owner_id &&
@@ -94,7 +91,6 @@ export default async function ActivateCardPage({ params }: PageProps) {
     redirect('/dashboard');
   }
 
-  // If card is already owned by a real client (and not admin-provisioned waiting for client claim)
   if (
     card.status === 'active' &&
     card.owner_id &&
@@ -102,24 +98,24 @@ export default async function ActivateCardPage({ params }: PageProps) {
     (!currentUser || (currentUser.id !== card.owner_id && !isSuperAdminEmail(currentUser.email)))
   ) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4 font-sans" dir="rtl">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-neutral-200 p-8 text-center flex flex-col gap-4">
-          <h1 className="text-xl font-semibold text-neutral-950">هذا الكارت مفعل بالفعل</h1>
-          <p className="text-sm text-neutral-600 leading-relaxed">
-            إذا كنت مالك هذا الكارت، سجل الدخول إلى لوحة التحكم لتعديل بياناتك في أي وقت.
+      <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+        <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center flex flex-col gap-4">
+          <h1 className="text-xl font-black text-white">هذا الكارت مفعّل بالفعل</h1>
+          <p className="text-sm text-[#C8C8D6] leading-relaxed">
+            لو انت صاحب الكارت ده، سجل دخول لحسابك عشان تعدّل بياناتك في أي وقت.
           </p>
           <div className="flex flex-col gap-2.5 pt-2">
             {existingBc?.slug && (
               <Link
                 href={`/c/${existingBc.slug}`}
-                className="min-h-[46px] py-3 px-5 bg-[#181818] text-white font-semibold rounded-xl text-sm flex items-center justify-center"
+                className="min-h-[48px] py-3 px-5 kuwi-cta-lime rounded-xl text-sm flex items-center justify-center"
               >
-                فتح الكارت الرقمي
+                افتح البطاقة الرقمية
               </Link>
             )}
             <Link
               href="/auth/login?redirect=/dashboard"
-              className="min-h-[46px] py-3 px-5 bg-neutral-100 text-neutral-900 font-semibold rounded-xl text-sm flex items-center justify-center"
+              className="min-h-[48px] py-3 px-5 kuwi-glass-interactive rounded-xl text-sm font-bold text-white flex items-center justify-center"
             >
               تسجيل الدخول لتعديل الكارت
             </Link>

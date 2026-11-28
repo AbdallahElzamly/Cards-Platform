@@ -16,6 +16,9 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
     const visitorName = formData.get('visitor_name')?.toString()?.trim() || '';
     const visitorPhoneRaw = formData.get('visitor_phone')?.toString()?.trim() || '';
     const visitorNoteRaw = formData.get('visitor_note')?.toString()?.trim() || '';
+    const rawSource = formData.get('source')?.toString()?.trim() || 'direct';
+    const source =
+      rawSource === 'nfc' || rawSource === 'qr' || rawSource === 'share' ? rawSource : 'direct';
 
     if (!businessCardId || !visitorName || !visitorPhoneRaw) {
       return { success: false, error: 'الاسم ورقم الموبايل مطلوبان.' };
@@ -84,9 +87,26 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
       visitor_name: visitorName,
       visitor_phone: cleanPhone,
       visitor_note: visitorNoteRaw || null,
+      source,
     });
 
     if (insertErr) {
+      // Fallback if source column hasn't been migrated yet
+      if (
+        insertErr.code === '42703' ||
+        insertErr.code === 'PGRST204' ||
+        insertErr.message?.includes('source')
+      ) {
+        const { error: fallbackErr } = await supabaseAdmin.from('card_leads').insert({
+          business_card_id: businessCardId,
+          visitor_name: visitorName,
+          visitor_phone: cleanPhone,
+          visitor_note: visitorNoteRaw || null,
+        });
+        if (!fallbackErr) {
+          return { success: true };
+        }
+      }
       console.error('Lead insert error details:', insertErr);
       return { success: false, error: 'تعذر حفظ البيانات حالياً. يرجى المحاولة لاحقاً.' };
     }

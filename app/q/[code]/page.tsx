@@ -1,10 +1,13 @@
 import { redirect, notFound } from 'next/navigation';
+import Link from 'next/link';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { recordCardScan } from '@/lib/record-scan';
+import { validateSafeExternalUrl } from '@/lib/url-safety';
+import { parseSocialLinks } from '@/types/smart-cards';
 
 interface PageProps {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ t?: string }>;
+  searchParams: Promise<{ t?: string; src?: string }>;
 }
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +20,7 @@ function sanitizeTableParam(raw?: string): string {
 
 export default async function DynamicGatewayPage({ params, searchParams }: PageProps) {
   const { code } = await params;
-  const { t: tableParam } = await searchParams;
+  const { t: tableParam, src } = await searchParams;
 
   if (!code) {
     notFound();
@@ -27,6 +30,7 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
   const normalizedCode = decoded.toUpperCase();
   const normalizedSlug = decoded.toLowerCase();
   const tableQuery = sanitizeTableParam(tableParam);
+  const scanSource = src === 'qr' ? 'qr' : 'nfc';
 
   // 1. Look up code in cards table using exact uppercase normalized code
   const { data: card, error } = await supabaseAdmin
@@ -36,7 +40,6 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
     .maybeSingle();
 
   if (error || !card) {
-    // Support dynamic QR gateway links of the form /q/<loyalty-slug>?t=1
     if (/^[a-z0-9-]+$/i.test(normalizedSlug)) {
       const { data: loyaltyBySlug } = await supabaseAdmin
         .from('loyalty_programs')
@@ -51,34 +54,31 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
     }
 
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
-        <div className="max-w-md w-full bg-white rounded-3xl shadow-sm border border-slate-100 p-8 text-center">
-          <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">
-            🔍
-          </div>
-          <h1 className="text-xl font-bold text-slate-900 mb-2">الكارت غير موجود</h1>
-          <p className="text-sm text-slate-600 mb-6">
-            عذراً، هذا الكارت ({normalizedCode}) غير مسجل في النظام أو تم إيقافه.
+      <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+        <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center">
+          <h1 className="text-xl font-black text-white mb-2">الكارت غير مسجل</h1>
+          <p className="text-sm text-[#C8C8D6] mb-6">
+            الكود ({normalizedCode}) مش مسجل في النظام أو تم إيقافه.
           </p>
+          <Link href="/" className="inline-flex min-h-[46px] px-6 py-2.5 kuwi-cta-lime rounded-xl text-sm items-center justify-center">
+            الرجوع للرئيسية
+          </Link>
         </div>
       </div>
     );
   }
 
-  // Record scan (bot-filtered & rate-limited, best effort)
-  await recordCardScan(card.id);
+  // Record scan (bot-filtered, owner/logged-in excluded, rate-limited)
+  await recordCardScan(card.id, scanSource);
 
   // 2. If suspended
   if (card.status === 'suspended') {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
-        <div className="max-w-md w-full bg-white rounded-3xl shadow-sm border border-slate-100 p-8 text-center">
-          <div className="w-16 h-16 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">
-            ⛔
-          </div>
-          <h1 className="text-xl font-bold text-slate-900 mb-2">الكارت موقوف مؤقتاً</h1>
-          <p className="text-sm text-slate-600 mb-6">
-            هذا الكارت تم تعليقه من قبل الإدارة أو صاحب الحساب.
+      <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+        <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center">
+          <h1 className="text-xl font-black text-white mb-2">الكارت موقوف مؤقتاً</h1>
+          <p className="text-sm text-[#C8C8D6]">
+            الكارت ده موقوف حالياً من الإدارة أو صاحب الحساب.
           </p>
         </div>
       </div>
@@ -95,19 +95,16 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
         .maybeSingle();
 
       if (businessCard?.slug) {
-        redirect(`/c/${businessCard.slug}?lost=true`);
+        redirect(`/c/${businessCard.slug}?lost=true&counted=1&src=${scanSource}`);
       }
     }
 
     return (
-      <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-4 font-sans" dir="rtl">
-        <div className="max-w-md w-full bg-slate-800 rounded-3xl shadow-2xl p-8 text-center border border-amber-500/30">
-          <div className="w-16 h-16 bg-amber-500/20 text-amber-400 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl">
-            ⚠️
-          </div>
-          <h1 className="text-xl font-bold mb-2">تنبيه: هذا الكارت مفقود / مبلغ عن فقدانه</h1>
-          <p className="text-sm text-slate-300 mb-6">
-            إذا عثرت على هذه البطاقة، يرجى التواصل مع مالكها أو تسليمها للإدارة المختصة.
+      <div className="min-h-screen kuwi-ambient-bg text-white flex items-center justify-center p-4 font-sans" dir="rtl">
+        <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center border-amber-400/40">
+          <h1 className="text-xl font-black text-amber-300 mb-2">تنبيه: هذا الكارت مفقود</h1>
+          <p className="text-sm text-[#C8C8D6]">
+            لو لقيت البطاقة دي، تواصل مع صاحبها أو إدارة KUWI عشان نرجعها له.
           </p>
         </div>
       </div>
@@ -121,25 +118,44 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
 
   // 5. If active -> route based on product type
   if (card.product === 'review') {
-    const targetUrl = card.target_url && /^https?:\/\//i.test(card.target_url) ? card.target_url : '/';
-    redirect(targetUrl);
+    const check = validateSafeExternalUrl(card.target_url);
+    redirect(check.ok ? check.url : '/');
   }
 
   if (card.product === 'business') {
     const { data: businessCard } = await supabaseAdmin
       .from('business_cards')
-      .select('slug')
+      .select('slug, social_links, google_review_url')
       .eq('card_id', card.id)
       .maybeSingle();
 
-    if (businessCard?.slug) {
-      redirect(`/c/${businessCard.slug}`);
+    if (businessCard) {
+      const socials = parseSocialLinks(businessCard.social_links);
+
+      if (socials.lost_mode && businessCard.slug) {
+        redirect(`/c/${businessCard.slug}?lost=true&counted=1&src=${scanSource}`);
+      }
+
+      const reviewCandidate =
+        (businessCard as { google_review_url?: string | null }).google_review_url ||
+        socials.google_review_url ||
+        card.target_url;
+
+      if (socials.tap_opens_google_review && reviewCandidate) {
+        const check = validateSafeExternalUrl(String(reviewCandidate));
+        if (check.ok) {
+          redirect(check.url);
+        }
+      }
+
+      if (businessCard.slug) {
+        redirect(`/c/${businessCard.slug}?counted=1&src=${scanSource}`);
+      }
     }
     redirect(`/activate/${encodeURIComponent(card.code)}`);
   }
 
   if (card.product === 'loyalty') {
-    // Prefer strict per-program target_url (/l/<slug>) to prevent open redirects & support multi-tenant programs
     if (card.target_url && /^\/l\/[a-z0-9-]+$/i.test(card.target_url)) {
       redirect(`${card.target_url}${tableQuery}`);
     }
@@ -160,12 +176,11 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
     }
   }
 
-  // Fallback if target entity missing
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
-      <div className="max-w-md w-full bg-white rounded-3xl shadow-sm border border-slate-100 p-8 text-center">
-        <h1 className="text-xl font-bold text-slate-900 mb-2">الكارت غير مرتبط بصفحة نشطة</h1>
-        <p className="text-sm text-slate-600">يرجى التواصل مع الدعم الفني أو صاحب الكارت.</p>
+    <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+      <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center">
+        <h1 className="text-xl font-black text-white mb-2">الكارت غير مرتبط بصفحة نشطة</h1>
+        <p className="text-sm text-[#C8C8D6]">تواصل مع الدعم الفني أو صاحب الكارت.</p>
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { getIsAuthenticated } from '@/lib/auth-status';
 import { getKuwiOrderHref } from '@/lib/brand-config';
+import SiteNavbar from '@/components/ui/SiteNavbar';
 import NfcTapGuide from '@/components/marketing/NfcTapGuide';
 import {
   ArrowUpLeftIcon,
@@ -11,15 +12,19 @@ import {
   StarIcon,
 } from '@/components/ui/Icons';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: 'كارت تقييمات جوجل الذكي من KUWI — منافسك بياخد زباينك بسبب تقييماته؟',
   description:
     'كارت KUWI الذكي لتقييمات خرائط جوجل بتقنية NFC و QR على نفس الكارت. حوّل عميلك المبسوط لتقييم 5 نجوم حقيقي في 3 ثواني قبل ما يخرج من الباب، بدون اشتراك سنوي وبضمان 365 يوم.',
 };
 
-export default function GoogleReviewsLandingPage() {
+export default async function GoogleReviewsLandingPage() {
+  const isAuthenticated = await getIsAuthenticated();
+
   const orderCashier = getKuwiOrderHref(
-    'أهلاً فريق KUWI، عايز أطلب باقة الكاشير لتقييمات جوجل (كارت KUWI الذكي + هدايا التأسيس والضمان — 300 ج.م).',
+    'أهلاً فريق KUWI، عايز أطلب باقة الكاشير لتقييمات جوجل (كارت KUWI الذكي NFC + QR + هدايا التأسيس والضمان — 300 ج.م).',
     'طلب باقة الكاشير — كارت تقييمات جوجل'
   );
   const orderTeam = getKuwiOrderHref(
@@ -53,7 +58,7 @@ export default function GoogleReviewsLandingPage() {
     {
       num: '01',
       title: 'تبعتلنا رابط مكانك على جوجل ماب',
-      desc: 'فريق KUWI بيبرمج الكارت ويربطه مباشرة بصفحة التقييمات الخاصة بنشاطك قبل الشحن.',
+      desc: 'فريق KUWI بيبرمج الكارت ويربطه مباشرة بصفحة التقييمات الخاصة بنشاطك قبل الشحن، وتقدر تعدّله في أي وقت بعد الطباعة.',
     },
     {
       num: '02',
@@ -140,73 +145,48 @@ export default function GoogleReviewsLandingPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0B0B0F] text-white font-sans antialiased" dir="rtl">
-      <header className="sticky top-3 z-40 px-4">
-        <nav className="max-w-5xl mx-auto bg-[#14141B]/90 backdrop-blur-xl border border-white/10 rounded-2xl px-4 py-2.5 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-lg bg-[#C8FF2E] text-[#0B0B0F] font-bold text-sm flex items-center justify-center">
-              K
-            </span>
-            <span className="text-sm font-semibold tracking-tight text-white">KUWI</span>
-          </Link>
-
-          <div className="hidden md:flex items-center gap-5 text-xs font-medium text-neutral-300">
-            <Link href="/google-reviews" className="text-[#C8FF2E] font-semibold">كارت تقييمات جوجل</Link>
-            <Link href="/individuals" className="hover:text-white transition">كروت الأفراد</Link>
-            <Link href="/business" className="hover:text-white transition">حلول الشركات</Link>
-            <Link href="/restaurants" className="hover:text-white transition">ولاء المطاعم</Link>
-          </div>
-
-          <a
-            href="#pricing"
-            className="min-h-[40px] px-4 py-2 bg-[#C8FF2E] hover:brightness-95 text-[#0B0B0F] text-xs font-bold rounded-xl inline-flex items-center gap-1.5 transition"
-          >
-            <span>اختر باقتك الآن</span>
-            <ArrowUpLeftIcon size={14} />
-          </a>
-        </nav>
-      </header>
+    <div className="min-h-screen kuwi-ambient-bg text-white font-sans antialiased" dir="rtl">
+      <SiteNavbar
+        activePath="/google-reviews"
+        isAuthenticated={isAuthenticated}
+        ctaHref="#pricing"
+        ctaLabel="اختر باقتك الآن"
+      />
 
       <main>
-        {/* Hero: Joanna Wiebe / Alex Cattoni Egyptian VoC Pain-First Hook */}
         <section className="pt-12 pb-16 sm:pt-16 sm:pb-24 px-4 sm:px-6">
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-6 flex flex-col gap-5 text-right">
-              <div className="inline-flex items-center gap-2 self-start px-3.5 py-1.5 rounded-full bg-[#7C3AED]/20 border border-[#7C3AED]/40 text-[#C8FF2E] text-xs font-semibold">
+              <div className="inline-flex items-center gap-2 self-start px-3.5 py-1.5 rounded-full bg-[#7C3AED]/20 border border-[#7C3AED]/40 text-[#C8FF2E] text-xs font-bold">
                 <StarIcon size={14} />
                 <span>بدون اشتراك سنوي • بدون تطبيقات • NFC + QR على نفس الكارت</span>
               </div>
 
               <h1
-                className="text-3xl sm:text-5xl font-bold tracking-tight leading-tight text-white"
+                className="text-3xl sm:text-5xl font-black tracking-tight leading-tight text-white"
                 style={{ textWrap: 'balance' }}
               >
                 منافسك اللي أقل منك في الشغل بياخد زباينك من جوجل ماب…{' '}
                 <span className="text-[#C8FF2E]">لمجرد إن تقييماته أكتر وأحدث!</span>
               </h1>
 
-              <p className="text-base text-neutral-300 leading-relaxed">
+              <p className="text-base text-[#C8C8D6] leading-relaxed">
                 الزبون المبسوط بيمشي من عندك وينسى يقيّمك، إنما الزبون المتضايق بيدخل يكتب نجمة واحدة في ساعتها! بكارت{' '}
                 <strong className="text-white">KUWI الذكي</strong>، الكاشير بيقرّب الكارت من موبايل العميل المبسوط وهو لسه مبتسم — في 3 ثواني بالظبط بيفتحله صفحة الـ 5 نجوم على جوجل ماب قبل ما يخرج من الباب.
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              {/* ONE Dominant Hero CTA */}
+              <div className="pt-2">
                 <a
                   href="#pricing"
-                  className="min-h-[52px] px-7 py-3.5 bg-[#C8FF2E] hover:brightness-95 active:scale-[0.98] text-[#0B0B0F] font-bold text-base rounded-2xl inline-flex items-center justify-center gap-2 transition"
+                  className="min-h-[54px] px-8 py-3.5 kuwi-cta-lime text-base rounded-2xl inline-flex items-center justify-center gap-2"
                 >
                   <span>شوف الباقات والهدايا</span>
                   <ArrowUpLeftIcon size={18} />
                 </a>
-                <a
-                  href={orderTeam}
-                  className="min-h-[52px] px-6 py-3.5 bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-semibold text-sm rounded-2xl inline-flex items-center justify-center gap-2 transition"
-                >
-                  <span>اطلب باقة الفريق على واتساب</span>
-                </a>
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 text-xs text-neutral-400 pt-1">
+              <div className="flex flex-wrap items-center gap-4 text-xs text-[#C8C8D6] pt-1">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckIcon size={14} className="text-[#C8FF2E]" />
                   يشتغل على آيفون وأندرويد فوراً
@@ -223,17 +203,17 @@ export default function GoogleReviewsLandingPage() {
             </div>
 
             <div className="lg:col-span-6">
-              <div className="relative rounded-3xl overflow-hidden border border-[#7C3AED]/40 bg-[#7C3AED] p-2">
+              <div className="relative rounded-3xl overflow-hidden border border-[#7C3AED]/45 bg-[#7C3AED] p-2">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src="/images/kuwi-google-review-card.jpg"
                   alt="كارت تقييمات جوجل الذكي من KUWI — قرب تليفونك أو امسح الكود وقيّمنا"
                   className="w-full h-auto rounded-2xl object-cover"
                 />
-                <div className="absolute bottom-5 right-5 left-5 bg-[#0B0B0F]/85 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+                <div className="absolute bottom-5 right-5 left-5 bg-[#0B0B0F]/90 backdrop-blur-md border border-white/15 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
                   <div>
                     <div className="text-xs font-bold text-[#C8FF2E]">كارت KUWI الذكي (NFC + QR على الضهر)</div>
-                    <div className="text-[11px] text-neutral-300">
+                    <div className="text-[11px] text-[#C8C8D6]">
                       تصميم عالي التباين يشد عين العميل • بيفتح نافذة التقييم مباشرة في 3 ثواني
                     </div>
                   </div>
@@ -244,31 +224,29 @@ export default function GoogleReviewsLandingPage() {
           </div>
         </section>
 
-        {/* Market Pain & VoC Proof Section */}
-        <section className="py-14 px-4 sm:px-6 border-t border-white/10 bg-[#12121A]">
+        <section className="py-14 px-4 sm:px-6 border-t border-white/10">
           <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5">
             {marketPains.map((pain) => (
-              <div key={pain.title} className="bg-[#181824] border border-white/10 rounded-3xl p-6">
+              <div key={pain.title} className="kuwi-glass rounded-3xl p-6">
                 <div className="text-[11px] font-bold text-[#C8FF2E] mb-2">{pain.tag}</div>
-                <h2 className="text-base font-bold text-white mb-2">{pain.title}</h2>
-                <p className="text-xs text-neutral-300 leading-relaxed">{pain.desc}</p>
+                <h2 className="text-base font-black text-white mb-2">{pain.title}</h2>
+                <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">{pain.desc}</p>
               </div>
             ))}
           </div>
         </section>
 
-        {/* StoryBrand 3-Step Plan */}
         <section className="py-14 px-4 sm:px-6 border-t border-white/10">
           <div className="max-w-5xl mx-auto">
-            <h2 className="text-2xl font-bold text-white text-center mb-8">
+            <h2 className="text-2xl font-black text-white text-center mb-8">
               إزاي بتشتغل معانا في <span className="text-[#C8FF2E]">3 خطوات بسيطة؟</span>
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {planSteps.map((s) => (
-                <div key={s.num} className="bg-[#14141D] border border-white/10 rounded-3xl p-6">
-                  <div className="text-2xl font-bold font-mono text-[#C8FF2E] mb-2">{s.num}</div>
-                  <h3 className="text-base font-bold text-white mb-1.5">{s.title}</h3>
-                  <p className="text-xs text-neutral-300 leading-relaxed">{s.desc}</p>
+                <div key={s.num} className="kuwi-glass rounded-3xl p-6">
+                  <div className="text-2xl font-black font-mono text-[#C8FF2E] mb-2">{s.num}</div>
+                  <h3 className="text-base font-black text-white mb-1.5">{s.title}</h3>
+                  <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">{s.desc}</p>
                 </div>
               ))}
             </div>
@@ -277,18 +255,17 @@ export default function GoogleReviewsLandingPage() {
 
         <NfcTapGuide heading="الزبون يقرّب الكارت فين بالظبط؟" />
 
-        {/* Hormozi Pure Value Stacking (Zero Discounts, Zero Acrylic Stands) */}
-        <section id="pricing" className="py-20 px-4 sm:px-6 border-t border-white/10 bg-[#12121A]">
+        <section id="pricing" className="py-20 px-4 sm:px-6 border-t border-white/10">
           <div className="max-w-6xl mx-auto">
             <div className="text-center max-w-2xl mx-auto mb-12">
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#7C3AED]/25 text-[#C8FF2E] text-xs font-bold mb-3">
                 <SparklesIcon size={14} />
                 <span>باقات مكدّسة بالهدايا التشغيلية — دفعة واحدة للأبد</span>
               </span>
-              <h2 className="text-2xl sm:text-4xl font-bold text-white mb-2">
+              <h2 className="text-2xl sm:text-4xl font-black text-white mb-2">
                 اختار الباقة اللي تكبّر تقييمات مكانك أسرع
               </h2>
-              <p className="text-sm text-neutral-400">
+              <p className="text-sm text-[#C8C8D6]">
                 كل باقة بتوصلك مبرمجة وجاهزة للشغل مع كل هدايا التأسيس والتشغيل — وعميلين بس من جوجل ماب يغطوا تمنها طول العمر
               </p>
             </div>
@@ -297,10 +274,8 @@ export default function GoogleReviewsLandingPage() {
               {slabs.map((slab) => (
                 <div
                   key={slab.name}
-                  className={`rounded-3xl p-6 sm:p-7 flex flex-col justify-between gap-6 border ${
-                    slab.featured
-                      ? 'bg-[#181628] border-[#C8FF2E] ring-1 ring-[#C8FF2E]/40'
-                      : 'bg-[#14141D] border-white/10'
+                  className={`kuwi-glass rounded-3xl p-6 sm:p-7 flex flex-col justify-between gap-6 ${
+                    slab.featured ? 'border-[#C8FF2E] ring-1 ring-[#C8FF2E]/40' : ''
                   }`}
                 >
                   <div>
@@ -308,18 +283,18 @@ export default function GoogleReviewsLandingPage() {
                       className={`inline-block text-[11px] font-bold px-3 py-1 rounded-full mb-4 ${
                         slab.featured
                           ? 'bg-[#C8FF2E] text-[#0B0B0F]'
-                          : 'bg-[#7C3AED]/20 text-[#C8FF2E]'
+                          : 'bg-[#7C3AED]/25 text-[#C8FF2E]'
                       }`}
                     >
                       {slab.badge}
                     </span>
-                    <h3 className="text-xl font-bold text-white mb-2">{slab.name}</h3>
+                    <h3 className="text-xl font-black text-white mb-2">{slab.name}</h3>
                     <div className="flex items-baseline gap-2 mb-5">
-                      <span className="text-4xl font-bold font-mono text-[#C8FF2E]">{slab.price}</span>
-                      <span className="text-xs text-neutral-300">{slab.unit}</span>
+                      <span className="text-4xl font-black font-mono text-[#C8FF2E]">{slab.price}</span>
+                      <span className="text-xs text-[#C8C8D6]">{slab.unit}</span>
                     </div>
 
-                    <ul className="space-y-3 text-xs sm:text-sm text-neutral-200">
+                    <ul className="space-y-3 text-xs sm:text-sm text-[#C8C8D6]">
                       {slab.items.map((item) => (
                         <li key={item} className="flex items-start gap-2">
                           <CheckIcon size={16} className="text-[#C8FF2E] shrink-0 mt-0.5" />
@@ -331,10 +306,8 @@ export default function GoogleReviewsLandingPage() {
 
                   <a
                     href={slab.href}
-                    className={`w-full min-h-[50px] py-3.5 px-5 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition ${
-                      slab.featured
-                        ? 'bg-[#C8FF2E] hover:brightness-95 text-[#0B0B0F]'
-                        : 'bg-[#7C3AED] hover:bg-[#6D28D9] text-white'
+                    className={`w-full min-h-[52px] py-3.5 px-5 rounded-2xl text-sm flex items-center justify-center gap-2 ${
+                      slab.featured ? 'kuwi-cta-lime' : 'kuwi-cta-violet'
                     }`}
                   >
                     <span>اطلب {slab.name} الآن</span>
@@ -344,22 +317,21 @@ export default function GoogleReviewsLandingPage() {
               ))}
             </div>
 
-            <div className="mt-8 p-5 rounded-2xl bg-[#7C3AED]/15 border border-[#7C3AED]/40 flex items-center justify-center gap-2.5 text-xs sm:text-sm text-neutral-200 text-center">
+            <div className="mt-8 p-5 rounded-2xl bg-[#7C3AED]/15 border border-[#7C3AED]/40 flex items-center justify-center gap-2.5 text-xs sm:text-sm text-[#C8C8D6] text-center">
               <ShieldIcon size={18} className="text-[#C8FF2E] shrink-0" />
               <span>ضمان KUWI الذهبي: 365 يوم كاملة تجربة حقيقية أو استرداد كامل — شحن سريع لجميع المحافظات</span>
             </div>
           </div>
         </section>
 
-        {/* FAQ */}
         <section className="py-16 px-4 sm:px-6 border-t border-white/10">
           <div className="max-w-3xl mx-auto">
-            <h2 className="text-2xl font-bold text-white text-center mb-8">أسئلة بتيجي في بالك قبل ما تطلب</h2>
+            <h2 className="text-2xl font-black text-white text-center mb-8">أسئلة بتيجي في بالك قبل ما تطلب</h2>
             <div className="space-y-3">
               {faqs.map((item) => (
-                <div key={item.q} className="bg-[#15151F] border border-white/10 rounded-2xl p-5">
-                  <h3 className="text-sm font-bold text-[#C8FF2E] mb-1.5">{item.q}</h3>
-                  <p className="text-xs text-neutral-300 leading-relaxed">{item.a}</p>
+                <div key={item.q} className="kuwi-glass rounded-2xl p-5">
+                  <h3 className="text-sm font-black text-[#C8FF2E] mb-1.5">{item.q}</h3>
+                  <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">{item.a}</p>
                 </div>
               ))}
             </div>

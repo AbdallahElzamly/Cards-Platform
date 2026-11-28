@@ -1,24 +1,16 @@
 import type { Metadata, Viewport } from 'next';
-import { Cairo } from 'next/font/google';
 import './globals.css';
 
-const cairo = Cairo({
-  subsets: ['arabic', 'latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-cairo',
-  display: 'swap',
-});
-
 export const metadata: Metadata = {
-  title: 'KUWI | منصة كروت الأعمال الذكية وأسطول الشركات ونظام الولاء',
+  title: 'KUWI | كروت NFC + QR الذكية للأفراد والشركات والمطاعم',
   description:
-    'شارك هويتك الرقمية بلمسة NFC واحدة، وأدر كروت موظفي شركتك والعملاء المحتملين، أو شغّل نظام ولاء مطعمك بدون تطبيقات.',
+    'كارت KUWI الذكي بيحفظ رقمك وحساباتك في ثانية بلمسة NFC أو مسحة QR على آيفون وأندرويد بدون تطبيقات ولا اشتراك سنوي، مع إدارة فرق المبيعات ونظام ولاء المطاعم.',
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#000000',
+  themeColor: '#0B0B0F',
 };
 
 export default function RootLayout({
@@ -27,8 +19,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ar" dir="rtl" className={`${cairo.variable} h-full antialiased`}>
-      <body className="font-sans min-h-full flex flex-col bg-[#FAFAFA] text-neutral-950 selection:bg-neutral-900 selection:text-white">
+    <html lang="ar" dir="rtl" className="h-full antialiased dark">
+      <body className="font-sans min-h-full flex flex-col bg-[#0B0B0F] text-white selection:bg-[#C8FF2E] selection:text-[#0B0B0F] overflow-x-hidden">
         {children}
       </body>
     </html>

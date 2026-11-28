@@ -5,19 +5,208 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getServerSupabaseEnv } from '@/lib/env';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
 import UnifiedClientDashboard from '@/components/dashboard/UnifiedClientDashboard';
-import { BusinessCard, Card, CardLead, CardWithDetails, Company } from '@/types/smart-cards';
+import {
+  BusinessCard,
+  Card,
+  CardAnalyticsData,
+  CardLead,
+  CardStatus,
+  CardWithDetails,
+  Company,
+  DailySeriesPoint,
+  parseSocialLinks,
+} from '@/types/smart-cards';
 
 export const dynamic = 'force-dynamic';
+
+function buildDateKeys(days: number): Array<{ date: string; label: string }> {
+  const result: Array<{ date: string; label: string }> = [];
+  const now = new Date();
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(now);
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() - i);
+    const iso = d.toISOString().slice(0, 10);
+    const label = d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+    result.push({ date: iso, label });
+  }
+  return result;
+}
+
+function computeWowPercent(current: number, previous: number): number | null {
+  if (current === 0 && previous === 0) return null;
+  if (previous === 0) return 100;
+  return Math.round(((current - previous) / previous) * 100);
+}
+
+interface RawScanRow {
+  card_id: string;
+  scanned_at: string;
+  source?: string | null;
+}
+
+interface RawEventRow {
+  card_id: string;
+  event_type: string;
+  created_at: string;
+}
+
+function buildAnalyticsForCard(
+  cardScans: RawScanRow[],
+  cardEvents: RawEventRow[],
+  cardLeads: CardLead[]
+): CardAnalyticsData {
+  const keys30 = buildDateKeys(30);
+  const scanCountByDay = new Map<string, number>();
+  for (const k of keys30) scanCountByDay.set(k.date, 0);
+
+  const nowMs = Date.now();
+  const sevenDaysMs = 7 * 86400 * 1000;
+  const fourteenDaysMs = 14 * 86400 * 1000;
+
+  let scansCurr7 = 0;
+  let scansPrev7 = 0;
+
+  for (const s of cardScans) {
+    const day = s.scanned_at.slice(0, 10);
+    if (scanCountByDay.has(day)) {
+      scanCountByDay.set(day, (scanCountByDay.get(day) || 0) + 1);
+    }
+    const age = nowMs - new Date(s.scanned_at).getTime();
+    if (age <= sevenDaysMs) scansCurr7++;
+    else if (age <= fourteenDaysMs) scansPrev7++;
+  }
+
+  const visits30d: DailySeriesPoint[] = keys30.map((k) => ({
+    date: k.date,
+    label: k.label,
+    count: scanCountByDay.get(k.date) || 0,
+  }));
+  const visits7d = visits30d.slice(-7);
+
+  // Channel taps
+  const channelCounts = {
+    call: 0,
+    whatsapp: 0,
+    linkedin: 0,
+    instagram: 0,
+    save_contact: 0,
+  };
+  let tapsCurr7 = 0;
+  let tapsPrev7 = 0;
+
+  for (const ev of cardEvents) {
+    if (ev.event_type in channelCounts) {
+      channelCounts[ev.event_type as keyof typeof channelCounts]++;
+    }
+    const age = nowMs - new Date(ev.created_at).getTime();
+    if (age <= sevenDaysMs) tapsCurr7++;
+    else if (age <= fourteenDaysMs) tapsPrev7++;
+  }
+
+  const channelTaps = [
+    { key: 'save_contact', label: 'حفظ جهة الاتصال', count: channelCounts.save_contact, color: '#C8FF2E' },
+    { key: 'whatsapp', label: 'واتساب', count: channelCounts.whatsapp, color: '#34D399' },
+    { key: 'call', label: 'اتصال مباشر', count: channelCounts.call, color: '#7C3AED' },
+    { key: 'linkedin', label: 'LinkedIn', count: channelCounts.linkedin, color: '#A78BFA' },
+    { key: 'instagram', label: 'Instagram', count: channelCounts.instagram, color: '#F472B6' },
+  ];
+
+  // Lead sources (use leads source if available, else fall back to scan traffic sources)
+  const sourceTotals: Record<'nfc' | 'qr' | 'direct' | 'share', number> = {
+    nfc: 0,
+    qr: 0,
+    direct: 0,
+    share: 0,
+  };
+  let leadsCurr7 = 0;
+  let leadsPrev7 = 0;
+
+  for (const lead of cardLeads) {
+    const src =
+      lead.source === 'nfc' || lead.source === 'qr' || lead.source === 'share'
+        ? lead.source
+        : 'direct';
+    sourceTotals[src]++;
+
+    const age = nowMs - new Date(lead.created_at).getTime();
+    if (age <= sevenDaysMs) leadsCurr7++;
+    else if (age <= fourteenDaysMs) leadsPrev7++;
+  }
+
+  // If no leads yet, mirror scan sources so the donut chart still reflects traffic origin clearly
+  if (cardLeads.length === 0) {
+    for (const s of cardScans) {
+      const src =
+        s.source === 'nfc' || s.source === 'qr' || s.source === 'share' ? s.source : 'direct';
+      sourceTotals[src]++;
+    }
+  }
+
+  const leadSources = [
+    { key: 'nfc', label: 'لمسة NFC', count: sourceTotals.nfc, color: '#C8FF2E' },
+    { key: 'qr', label: 'مسح QR', count: sourceTotals.qr, color: '#7C3AED' },
+    { key: 'direct', label: 'رابط مباشر', count: sourceTotals.direct, color: '#38BDF8' },
+    { key: 'share', label: 'مشاركة', count: sourceTotals.share, color: '#A78BFA' },
+  ];
+
+  return {
+    visits7d,
+    visits30d,
+    visitsWoW: computeWowPercent(scansCurr7, scansPrev7),
+    channelTaps,
+    tapsWoW: computeWowPercent(tapsCurr7, tapsPrev7),
+    leadSources,
+    leadsWoW: computeWowPercent(leadsCurr7, leadsPrev7),
+  };
+}
 
 async function enrichCardsList(rawCards: Card[]): Promise<CardWithDetails[]> {
   if (!rawCards || rawCards.length === 0) return [];
 
   const cardIds = rawCards.map((c) => c.id);
+  const thirtyDaysAgoIso = new Date(Date.now() - 30 * 86400 * 1000).toISOString();
 
-  const [{ data: businessCards }, { data: scans }] = await Promise.all([
+  // Fetch business_cards + scans (with fallback if source column not migrated yet)
+  const [{ data: businessCards }, scansAttempt] = await Promise.all([
     supabaseAdmin.from('business_cards').select('*').in('card_id', cardIds),
-    supabaseAdmin.from('scans').select('card_id').in('card_id', cardIds),
+    supabaseAdmin
+      .from('scans')
+      .select('card_id, scanned_at, source')
+      .in('card_id', cardIds)
+      .gte('scanned_at', thirtyDaysAgoIso),
   ]);
+
+  let scansData: RawScanRow[] = (scansAttempt.data || []) as RawScanRow[];
+  if (scansAttempt.error) {
+    const { data: fallbackScans } = await supabaseAdmin
+      .from('scans')
+      .select('card_id, scanned_at')
+      .in('card_id', cardIds)
+      .gte('scanned_at', thirtyDaysAgoIso);
+    scansData = (fallbackScans || []) as RawScanRow[];
+  }
+
+  // Total scan counts (all-time)
+  const { data: allTimeScans } = await supabaseAdmin
+    .from('scans')
+    .select('card_id')
+    .in('card_id', cardIds);
+
+  // Fetch card_events (best effort, safe before migration)
+  let eventsData: RawEventRow[] = [];
+  try {
+    const { data: evRows, error: evErr } = await supabaseAdmin
+      .from('card_events')
+      .select('card_id, event_type, created_at')
+      .in('card_id', cardIds)
+      .gte('created_at', thirtyDaysAgoIso);
+    if (!evErr && evRows) {
+      eventsData = evRows as RawEventRow[];
+    }
+  } catch {
+    // card_events table pending migration
+  }
 
   const bcByCardId = new Map<string, BusinessCard>();
   const bcIds: string[] = [];
@@ -42,17 +231,40 @@ async function enrichCardsList(rawCards: Card[]): Promise<CardWithDetails[]> {
   }
 
   const scanCountByCardId = new Map<string, number>();
-  for (const s of scans || []) {
+  for (const s of allTimeScans || []) {
     scanCountByCardId.set(s.card_id, (scanCountByCardId.get(s.card_id) || 0) + 1);
+  }
+
+  const scansByCardId = new Map<string, RawScanRow[]>();
+  for (const s of scansData) {
+    const arr = scansByCardId.get(s.card_id) || [];
+    arr.push(s);
+    scansByCardId.set(s.card_id, arr);
+  }
+
+  const eventsByCardId = new Map<string, RawEventRow[]>();
+  for (const ev of eventsData) {
+    const arr = eventsByCardId.get(ev.card_id) || [];
+    arr.push(ev);
+    eventsByCardId.set(ev.card_id, arr);
   }
 
   return rawCards.map((card) => {
     const bc = bcByCardId.get(card.id) || null;
+    const cardLeads = bc ? leadsByBcId.get(bc.id) || [] : [];
+    const cardScans = scansByCardId.get(card.id) || [];
+    const cardEvents = eventsByCardId.get(card.id) || [];
+    const effectiveStatus: CardStatus =
+      card.status !== 'suspended' && parseSocialLinks(bc?.social_links).lost_mode === true
+        ? 'lost'
+        : card.status;
     return {
       ...card,
+      status: effectiveStatus,
       business_card: bc,
       scan_count: scanCountByCardId.get(card.id) || 0,
-      leads: bc ? leadsByBcId.get(bc.id) || [] : [],
+      leads: cardLeads,
+      analytics: buildAnalyticsForCard(cardScans, cardEvents, cardLeads),
     };
   });
 }
@@ -105,7 +317,6 @@ export default async function UnifiedDashboardPage({
 
     personalCards = await enrichCardsList((personalRawCards || []) as Card[]);
 
-    // Only Super Admin or authorized Company Managers (matched by admin-created companies.contact_email) get Fleet capabilities
     let companiesQuery = supabaseAdmin
       .from('companies')
       .select('*')
@@ -132,7 +343,6 @@ export default async function UnifiedDashboardPage({
       fleetCards = await enrichCardsList((fleetRaw || []) as Card[]);
     }
 
-    // Only show Loyalty link if user owns an active loyalty_programs row (or is Super Admin)
     let lpQuery = supabaseAdmin
       .from('loyalty_programs')
       .select('id, slug, business_name')
@@ -152,17 +362,17 @@ export default async function UnifiedDashboardPage({
 
   if (dataLoadError) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4 font-sans" dir="rtl">
-        <div className="max-w-md w-full bg-white rounded-3xl p-8 text-center border border-neutral-200">
-          <h1 className="text-xl font-semibold text-neutral-950 mb-2">تعذر تحميل بيانات اللوحة</h1>
-          <p className="text-sm text-neutral-600 mb-6">
+      <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+        <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center">
+          <h1 className="text-xl font-black text-white mb-2">تعذر تحميل بيانات اللوحة</h1>
+          <p className="text-sm text-[#C8C8D6] mb-6">
             تأكد من إعداد متغير SUPABASE_SERVICE_ROLE_KEY في إعدادات البيئة ثم أعد المحاولة.
           </p>
           <Link
             href="/"
-            className="inline-flex min-h-[44px] items-center justify-center px-6 py-2.5 bg-[#181818] text-white font-semibold rounded-xl text-sm"
+            className="inline-flex min-h-[46px] items-center justify-center px-6 py-2.5 kuwi-cta-lime rounded-xl text-sm"
           >
-            العودة للرئيسية
+            الرجوع للرئيسية
           </Link>
         </div>
       </div>

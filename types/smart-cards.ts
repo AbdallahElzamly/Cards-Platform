@@ -4,6 +4,71 @@ export type CardStatus = 'unclaimed' | 'active' | 'suspended' | 'lost';
 
 export type CardSurfaceTheme = 'obsidian' | 'pearl' | 'titanium' | 'emerald' | 'amber';
 
+export type PrivacyPreset = 'full' | 'work' | 'social';
+
+export const PRIVACY_PRESET_FIELDS: Record<PrivacyPreset, Record<string, boolean>> = {
+  full: {
+    phone: true,
+    phone2: true,
+    whatsapp: true,
+    email: true,
+    website: true,
+    linkedin: true,
+    instagram: true,
+    facebook: true,
+    tiktok: true,
+    telegram: true,
+    x: true,
+    youtube: true,
+    location_url: true,
+    custom_link_url: true,
+    vodafone_cash: true,
+    instapay: true,
+    bio: true,
+    google_review_url: true,
+  },
+  work: {
+    phone: true,
+    phone2: true,
+    whatsapp: true,
+    email: true,
+    website: true,
+    linkedin: true,
+    instagram: false,
+    facebook: false,
+    tiktok: false,
+    telegram: false,
+    x: false,
+    youtube: false,
+    location_url: true,
+    custom_link_url: true,
+    vodafone_cash: false,
+    instapay: false,
+    bio: true,
+    google_review_url: true,
+  },
+  social: {
+    phone: false,
+    phone2: false,
+    whatsapp: true,
+    email: false,
+    website: false,
+    linkedin: false,
+    instagram: true,
+    facebook: true,
+    tiktok: true,
+    telegram: true,
+    x: true,
+    youtube: true,
+    location_url: false,
+    custom_link_url: true,
+    vodafone_cash: false,
+    instapay: false,
+    bio: true,
+    google_review_url: false,
+  },
+};
+
 export interface CardSocialLinks {
   phone2?: string;
   linkedin?: string;
@@ -18,7 +83,12 @@ export interface CardSocialLinks {
   location_url?: string;
   custom_link_title?: string;
   custom_link_url?: string;
+  google_review_url?: string;
+  tap_opens_google_review?: boolean;
   surface_theme?: CardSurfaceTheme;
+  privacy_preset?: PrivacyPreset;
+  privacy_mode_active?: boolean;
+  lost_mode?: boolean;
   admin_provisioned?: boolean;
   visible_fields?: Record<string, boolean>;
   [key: string]: unknown;
@@ -51,6 +121,9 @@ export interface BusinessCard {
   website: string | null;
   instapay_url: string | null;
   vodafone_cash: string | null;
+  google_review_url?: string | null;
+  privacy_preset?: PrivacyPreset;
+  privacy_mode_active?: boolean;
   social_links: CardSocialLinks;
   is_active: boolean;
   created_at: string;
@@ -62,6 +135,7 @@ export interface CardLead {
   visitor_name: string;
   visitor_phone: string;
   visitor_note: string | null;
+  source?: string;
   created_at: string;
 }
 
@@ -72,6 +146,37 @@ export interface Scan {
   device_type: string | null;
   city: string | null;
   country: string | null;
+  source?: string | null;
+}
+
+export interface DailySeriesPoint {
+  date: string;
+  label: string;
+  count: number;
+}
+
+export interface ChannelTapPoint {
+  key: string;
+  label: string;
+  count: number;
+  color: string;
+}
+
+export interface LeadSourcePoint {
+  key: string;
+  label: string;
+  count: number;
+  color: string;
+}
+
+export interface CardAnalyticsData {
+  visits7d: DailySeriesPoint[];
+  visits30d: DailySeriesPoint[];
+  visitsWoW: number | null;
+  channelTaps: ChannelTapPoint[];
+  tapsWoW: number | null;
+  leadSources: LeadSourcePoint[];
+  leadsWoW: number | null;
 }
 
 export interface Company {
@@ -87,6 +192,7 @@ export interface CardWithDetails extends Card {
   business_card?: BusinessCard | null;
   scan_count?: number;
   leads?: CardLead[];
+  analytics?: CardAnalyticsData;
 }
 
 export function parseSocialLinks(raw: unknown): CardSocialLinks {
