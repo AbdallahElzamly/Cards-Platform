@@ -243,23 +243,45 @@ export async function saveOnboardingStepAction(payload: OnboardingStepPayload): 
     let createdCard: { id: string; code: string } | null = null;
     for (let attempt = 0; attempt < 5; attempt++) {
       const candidateCode = generateRandomSixCharCode();
-      const { data, error } = await supabaseAdmin
+      const baseInsert = {
+        code: candidateCode,
+        owner_id: user.id,
+        product: 'business',
+        status: 'active',
+        batch_name: 'SELF_INDIVIDUAL',
+      };
+
+      const withFlag = await supabaseAdmin
         .from('cards')
-        .insert({
-          code: candidateCode,
-          owner_id: user.id,
-          product: 'business',
-          status: 'active',
-          batch_name: 'SELF_INDIVIDUAL',
-        })
+        .insert({ ...baseInsert, is_free_profile: true })
         .select('id, code')
         .single();
 
-      if (!error && data) {
-        createdCard = data;
+      if (!withFlag.error && withFlag.data) {
+        createdCard = withFlag.data;
         break;
       }
-      if (error && error.code !== '23505') throw error;
+
+      if (
+        withFlag.error &&
+        (withFlag.error.code === '42703' ||
+          withFlag.error.code === 'PGRST204' ||
+          withFlag.error.message?.includes('is_free_profile'))
+      ) {
+        const fallback = await supabaseAdmin
+          .from('cards')
+          .insert(baseInsert)
+          .select('id, code')
+          .single();
+
+        if (!fallback.error && fallback.data) {
+          createdCard = fallback.data;
+          break;
+        }
+        if (fallback.error && fallback.error.code !== '23505') throw fallback.error;
+      } else if (withFlag.error && withFlag.error.code !== '23505') {
+        throw withFlag.error;
+      }
     }
 
     if (!createdCard) {
@@ -286,6 +308,7 @@ export async function saveOnboardingStepAction(payload: OnboardingStepPayload): 
       x: normalizeSocialUrl(payload.x, 'x'),
       youtube: normalizeSocialUrl(payload.youtube, 'youtube'),
       surface_theme: payload.surfaceTheme || 'obsidian',
+      is_free_profile: true,
     };
 
     const { error: bcErr } = await supabaseAdmin.from('business_cards').insert({
