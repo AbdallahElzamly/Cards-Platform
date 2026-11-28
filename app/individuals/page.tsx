@@ -137,16 +137,16 @@ export default function IndividualsLandingPage() {
                 <span className="px-2.5 py-1 rounded-full bg-[#7C3AED]/20 text-[#C8FF2E] font-semibold">
                   نموذج حي لبطاقة عميل
                 </span>
-                <Link href="/c/ahmed-wasim" target="_blank" className="text-[#C8FF2E] underline font-semibold">
-                  جرّب البطاقة بنفسك ↗
+                <Link href="/auth/login?mode=signup" className="text-[#C8FF2E] underline font-semibold">
+                  صمّم بطاقتك الآن ↗
                 </Link>
               </div>
               <div className="text-center py-2">
                 <div className="w-16 h-16 rounded-full bg-[#7C3AED] text-white font-bold text-xl mx-auto mb-3 flex items-center justify-center">
-                  A
+                  K
                 </div>
-                <div className="text-lg font-bold text-white">Eng. Ahmed Wasim</div>
-                <div className="text-xs text-neutral-400">Electrical Power Engineer</div>
+                <div className="text-lg font-bold text-white">كريم محمود</div>
+                <div className="text-xs text-neutral-400">مستشار تطوير أعمال</div>
               </div>
               <div className="flex flex-col gap-2">
                 <div className="py-3 px-4 bg-[#C8FF2E] text-[#0B0B0F] rounded-xl text-xs font-bold flex items-center justify-center gap-2">

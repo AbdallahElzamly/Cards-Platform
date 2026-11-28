@@ -167,10 +167,10 @@ export default function Home() {
 
                 <div className="text-center">
                   <div className="w-16 h-16 rounded-full bg-[#272727] border border-white/10 mx-auto mb-3 flex items-center justify-center text-xl font-semibold text-white">
-                    A
+                    K
                   </div>
-                  <div className="text-lg font-semibold text-white">Eng. Ahmed Wasim</div>
-                  <div className="text-xs text-neutral-400 mt-0.5">Electrical Power Engineer</div>
+                  <div className="text-lg font-semibold text-white">كريم محمود</div>
+                  <div className="text-xs text-neutral-400 mt-0.5">مدير تطوير الأعمال</div>
                 </div>
 
                 <div className="flex flex-col gap-2">

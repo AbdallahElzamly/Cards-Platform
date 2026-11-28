@@ -258,7 +258,7 @@ export default function ActivateCardClient({
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="مثال: Eng. Ahmed Wasim"
+                    placeholder="مثال: كريم محمود"
                     className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:border-neutral-900"
                   />
                 </div>
@@ -272,7 +272,7 @@ export default function ActivateCardClient({
                     name="job_title"
                     value={jobTitle}
                     onChange={(e) => setJobTitle(e.target.value)}
-                    placeholder="Electrical Power Engineer"
+                    placeholder="مثال: مدير مبيعات / مهندس"
                     className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm focus:outline-none focus:border-neutral-900"
                   />
                 </div>

@@ -57,7 +57,11 @@ async function enrichCardsList(rawCards: Card[]): Promise<CardWithDetails[]> {
   });
 }
 
-export default async function UnifiedDashboardPage() {
+export default async function UnifiedDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
   const env = getServerSupabaseEnv();
   if (!env.isAuthConfigured) {
     redirect('/auth/login?redirect=/dashboard');
@@ -78,13 +82,18 @@ export default async function UnifiedDashboardPage() {
   }
 
   const isSuperAdmin = isSuperAdminEmail(user.email);
+  const params = await searchParams;
+  if (isSuperAdmin && params.view !== 'personal') {
+    redirect('/admin');
+  }
+
   const defaultDisplayName =
     typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '';
 
   let personalCards: CardWithDetails[] = [];
   let companies: Company[] = [];
   let fleetCards: CardWithDetails[] = [];
-  let loyaltyProgram: { business_name?: string } | null = null;
+  let loyaltyPrograms: Array<{ id: string; slug: string; business_name: string }> = [];
   let dataLoadError = false;
 
   try {
@@ -123,15 +132,19 @@ export default async function UnifiedDashboardPage() {
       fleetCards = await enrichCardsList((fleetRaw || []) as Card[]);
     }
 
-    // Only show Loyalty link if user actually owns an active loyalty_programs row (or is Super Admin)
-    const { data: lp } = await supabaseAdmin
+    // Only show Loyalty link if user owns an active loyalty_programs row (or is Super Admin)
+    let lpQuery = supabaseAdmin
       .from('loyalty_programs')
-      .select('business_name')
-      .eq('owner_id', user.id)
+      .select('id, slug, business_name')
       .eq('is_active', true)
-      .maybeSingle();
+      .order('created_at', { ascending: false });
 
-    loyaltyProgram = lp || null;
+    if (!isSuperAdmin) {
+      lpQuery = lpQuery.eq('owner_id', user.id);
+    }
+
+    const { data: lpRows } = await lpQuery;
+    loyaltyPrograms = (lpRows || []) as Array<{ id: string; slug: string; business_name: string }>;
   } catch (err) {
     console.error('UnifiedDashboardPage data error:', err);
     dataLoadError = true;
@@ -161,7 +174,7 @@ export default async function UnifiedDashboardPage() {
       cards={personalCards}
       companies={companies}
       fleetCards={fleetCards}
-      loyaltyProgram={loyaltyProgram}
+      loyaltyPrograms={loyaltyPrograms}
       userEmail={user.email}
       defaultDisplayName={defaultDisplayName}
       isSuperAdmin={isSuperAdmin}

@@ -306,7 +306,7 @@ export default function IndividualOnboardingWizard({
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="مثال: م. أحمد وسيم / Eng. Ahmed Wasim"
+                      placeholder="مثال: كريم محمود / Kareem Mahmoud"
                       className="w-full min-h-[48px] px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl text-sm text-neutral-950 focus:outline-none focus:border-neutral-900"
                     />
                   </div>

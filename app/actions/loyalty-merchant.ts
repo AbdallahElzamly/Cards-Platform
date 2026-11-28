@@ -28,10 +28,19 @@ export interface RecentActivityItem {
   created_at: string;
 }
 
+export interface LoyaltyProgramNavOption {
+  id: string;
+  slug: string;
+  business_name: string;
+  is_active: boolean;
+  primary_color: string;
+}
+
 export interface MerchantDashboardData {
   merchantEmail: string;
   isSuperAdmin: boolean;
   program: LoyaltyProgram;
+  allPrograms: LoyaltyProgramNavOption[];
   metrics: {
     todayVisits: number;
     totalMembers: number;
@@ -101,16 +110,52 @@ export async function getMerchantLoyaltyDashboard(
     }
 
     const admin = getSupabaseAdmin();
+    const superAdmin = isSuperAdminEmail(user.email);
 
-    // 1. Fetch merchant's loyalty program
-    let query = admin.from('loyalty_programs').select('*').eq('owner_id', user.id);
+    // 1. Fetch all accessible loyalty programs (Super Admin sees ALL systems across the platform)
+    let allProgramsQuery = admin
+      .from('loyalty_programs')
+      .select('id, slug, business_name, is_active, primary_color')
+      .order('created_at', { ascending: true });
+
+    if (!superAdmin) {
+      allProgramsQuery = allProgramsQuery.eq('owner_id', user.id);
+    }
+
+    const { data: allProgramsRaw, error: listError } = await allProgramsQuery;
+
+    if (listError) {
+      console.error('loyalty_programs listError:', listError);
+      if (listError.code === '42501') {
+        return {
+          success: false,
+          reason: 'DB_PERMISSION_DENIED',
+          error:
+            'قاعدة بيانات Supabase تحتاج تفعيل صلاحيات الجداول (GRANT). شغّل ملف supabase/FIX_SUPABASE_PERMISSIONS.sql في Supabase SQL Editor.',
+        };
+      }
+      return {
+        success: false,
+        reason: 'DB_ERROR',
+        error: `خطأ من قاعدة البيانات: ${listError.message}`,
+      };
+    }
+
+    const allPrograms = (allProgramsRaw || []) as LoyaltyProgramNavOption[];
+
+    // 2. Fetch the target loyalty program
+    let query = admin.from('loyalty_programs').select('*');
+    if (!superAdmin) {
+      query = query.eq('owner_id', user.id);
+    }
+
     if (businessIdOrSlug) {
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         businessIdOrSlug
       );
       query = isUuid
         ? query.eq('id', businessIdOrSlug)
-        : query.eq('slug', businessIdOrSlug);
+        : query.eq('slug', businessIdOrSlug.toLowerCase());
     }
 
     const { data: existingPrograms, error: fetchError } = await query
@@ -136,14 +181,15 @@ export async function getMerchantLoyaltyDashboard(
 
     let program: LoyaltyProgram | null = existingPrograms?.[0] || null;
 
-    // Security Gate (Team 3 & Team 4 Audit): Only Super Admin auto-creates a demo loyalty program.
-    // Individual business-card accounts without an assigned loyalty_programs row are denied auto-minting.
     if (!program) {
-      if (!isSuperAdminEmail(user.email)) {
+      // Only auto-create starter program when Super Admin has 0 total programs AND no specific slug was requested
+      if (!superAdmin || businessIdOrSlug || allPrograms.length > 0) {
         return {
           success: false,
           reason: 'NO_LOYALTY_PROGRAM',
-          error: 'هذا الحساب مخصص لكروت الأعمال الذكية وليس مرتبطاً ببرنامج ولاء مطاعم.',
+          error: superAdmin
+            ? 'لم يتم العثور على نظام الولاء المطلوب.'
+            : 'هذا الحساب مخصص لكروت الأعمال الذكية وليس مرتبطاً ببرنامج ولاء مطاعم.',
         };
       }
 
@@ -207,11 +253,18 @@ export async function getMerchantLoyaltyDashboard(
         daily_pin_hash: realHash,
       };
       program = initializedProgram;
+      allPrograms.push({
+        id: initializedProgram.id,
+        slug: initializedProgram.slug,
+        business_name: initializedProgram.business_name,
+        is_active: initializedProgram.is_active,
+        primary_color: initializedProgram.primary_color,
+      });
     }
 
     const activeProgram: LoyaltyProgram = program;
 
-    // 2. Compute the 4 Spec KPIs (S09) + active vouchers count
+    // 3. Compute the 4 Spec KPIs (S09) + active vouchers count
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
     const nearMin = Math.max(1, activeProgram.stamps_required - 2);
@@ -350,8 +403,9 @@ export async function getMerchantLoyaltyDashboard(
       success: true,
       data: {
         merchantEmail: user.email || '',
-        isSuperAdmin: isSuperAdminEmail(user.email),
+        isSuperAdmin: superAdmin,
         program: activeProgram,
+        allPrograms,
         metrics: {
           todayVisits: todayVisits || 0,
           totalMembers: totalMembers || 0,
@@ -383,6 +437,7 @@ export async function updateLoyaltyProgramSettings(formData: FormData): Promise<
       return { success: false, error: 'انتهت جلسة الدخول، يرجى تسجيل الدخول مجدداً.' };
     }
 
+    const superAdmin = isSuperAdminEmail(user.email);
     const programId = formData.get('program_id')?.toString() || '';
     const businessName = formData.get('business_name')?.toString()?.trim() || '';
     const rawSlug = formData.get('slug')?.toString() || '';
@@ -400,8 +455,14 @@ export async function updateLoyaltyProgramSettings(formData: FormData): Promise<
     }
 
     const admin = getSupabaseAdmin();
-    let lookup = admin.from('loyalty_programs').select('id, slug').eq('owner_id', user.id);
-    if (programId) lookup = lookup.eq('id', programId);
+    let lookup = admin.from('loyalty_programs').select('id, slug, owner_id');
+    if (!superAdmin) {
+      lookup = lookup.eq('owner_id', user.id);
+    }
+    if (programId) {
+      lookup = lookup.eq('id', programId);
+    }
+
     const { data: currentProg } = await lookup.limit(1).maybeSingle();
 
     if (!currentProg) {
@@ -409,12 +470,11 @@ export async function updateLoyaltyProgramSettings(formData: FormData): Promise<
     }
 
     // Only Super Admin can alter the slug; restaurant owners keep their KUWI-programmed slug intact
-    const canChangeSlug = isSuperAdminEmail(user.email);
-    const cleanSlug = canChangeSlug ? sanitizeSlug(rawSlug) || currentProg.slug : currentProg.slug;
+    const cleanSlug = superAdmin ? sanitizeSlug(rawSlug) || currentProg.slug : currentProg.slug;
     const validHex = /^#[0-9A-Fa-f]{6}$/.test(primaryColor) ? primaryColor : '#1E3A8A';
     const encodedRewardTerms = encodeRewardTermsAndMenu(rewardTerms, menuUrl);
 
-    const { data: updated, error: updateError } = await admin
+    let updateQuery = admin
       .from('loyalty_programs')
       .update({
         business_name: businessName.slice(0, 60),
@@ -427,10 +487,13 @@ export async function updateLoyaltyProgramSettings(formData: FormData): Promise<
         cooldown_hours: Math.min(Math.max(cooldownHours || 18, 1), 72),
         is_active: isActive,
       })
-      .eq('id', currentProg.id)
-      .eq('owner_id', user.id)
-      .select('*')
-      .single();
+      .eq('id', currentProg.id);
+
+    if (!superAdmin) {
+      updateQuery = updateQuery.eq('owner_id', user.id);
+    }
+
+    const { data: updated, error: updateError } = await updateQuery.select('*').single();
 
     if (updateError || !updated) {
       if (updateError?.code === '23505') {
@@ -439,7 +502,10 @@ export async function updateLoyaltyProgramSettings(formData: FormData): Promise<
       return { success: false, error: 'تعذر حفظ الإعدادات، حاول مرة أخرى.' };
     }
 
+    revalidatePath('/admin');
     revalidatePath('/dashboard/loyalty');
+    revalidatePath(`/dashboard/loyalty/${currentProg.slug}`);
+    revalidatePath(`/dashboard/loyalty/${updated.slug}`);
     revalidatePath(`/l/${currentProg.slug}`);
     revalidatePath(`/l/${updated.slug}`);
 
@@ -462,9 +528,15 @@ export async function rotateDailyPinAction(programId?: string): Promise<{
       return { success: false, error: 'يرجى تسجيل الدخول أولاً.' };
     }
 
+    const superAdmin = isSuperAdminEmail(user.email);
     const admin = getSupabaseAdmin();
-    let query = admin.from('loyalty_programs').select('id').eq('owner_id', user.id);
-    if (programId) query = query.eq('id', programId);
+    let query = admin.from('loyalty_programs').select('id, slug');
+    if (!superAdmin) {
+      query = query.eq('owner_id', user.id);
+    }
+    if (programId) {
+      query = query.eq('id', programId);
+    }
 
     const { data: program } = await query.limit(1).maybeSingle();
     if (!program) {
@@ -475,21 +547,28 @@ export async function rotateDailyPinAction(programId?: string): Promise<{
     const newHash = hashDailyPin(newPin, program.id);
     const rotatedAt = new Date().toISOString();
 
-    const { error: updateError } = await admin
+    let updateQuery = admin
       .from('loyalty_programs')
       .update({
         daily_pin_hash: newHash,
         daily_pin_display: newPin,
         pin_rotated_at: rotatedAt,
       })
-      .eq('id', program.id)
-      .eq('owner_id', user.id);
+      .eq('id', program.id);
+
+    if (!superAdmin) {
+      updateQuery = updateQuery.eq('owner_id', user.id);
+    }
+
+    const { error: updateError } = await updateQuery;
 
     if (updateError) {
       return { success: false, error: 'فشل تغيير كود الكاشير.' };
     }
 
+    revalidatePath('/admin');
     revalidatePath('/dashboard/loyalty');
+    revalidatePath(`/dashboard/loyalty/${program.slug}`);
 
     return { success: true, newPin, rotatedAt };
   } catch (err) {

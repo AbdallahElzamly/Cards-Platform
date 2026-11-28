@@ -4,27 +4,52 @@ import { recordCardScan } from '@/lib/record-scan';
 
 interface PageProps {
   params: Promise<{ code: string }>;
+  searchParams: Promise<{ t?: string }>;
 }
 
 export const dynamic = 'force-dynamic';
 
-export default async function DynamicGatewayPage({ params }: PageProps) {
+function sanitizeTableParam(raw?: string): string {
+  if (!raw) return '';
+  const cleaned = raw.trim().replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 16);
+  return cleaned ? `?t=${encodeURIComponent(cleaned)}` : '';
+}
+
+export default async function DynamicGatewayPage({ params, searchParams }: PageProps) {
   const { code } = await params;
+  const { t: tableParam } = await searchParams;
 
   if (!code) {
     notFound();
   }
 
-  const normalizedCode = decodeURIComponent(code).trim().toUpperCase();
+  const decoded = decodeURIComponent(code).trim();
+  const normalizedCode = decoded.toUpperCase();
+  const normalizedSlug = decoded.toLowerCase();
+  const tableQuery = sanitizeTableParam(tableParam);
 
   // 1. Look up code in cards table using exact uppercase normalized code
   const { data: card, error } = await supabaseAdmin
     .from('cards')
     .select('*')
     .eq('code', normalizedCode)
-    .single();
+    .maybeSingle();
 
   if (error || !card) {
+    // Support dynamic QR gateway links of the form /q/<loyalty-slug>?t=1
+    if (/^[a-z0-9-]+$/i.test(normalizedSlug)) {
+      const { data: loyaltyBySlug } = await supabaseAdmin
+        .from('loyalty_programs')
+        .select('slug, is_active')
+        .eq('slug', normalizedSlug)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (loyaltyBySlug?.slug) {
+        redirect(`/l/${loyaltyBySlug.slug}${tableQuery}`);
+      }
+    }
+
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
         <div className="max-w-md w-full bg-white rounded-3xl shadow-sm border border-slate-100 p-8 text-center">
@@ -67,7 +92,7 @@ export default async function DynamicGatewayPage({ params }: PageProps) {
         .from('business_cards')
         .select('slug')
         .eq('card_id', card.id)
-        .single();
+        .maybeSingle();
 
       if (businessCard?.slug) {
         redirect(`/c/${businessCard.slug}?lost=true`);
@@ -114,14 +139,24 @@ export default async function DynamicGatewayPage({ params }: PageProps) {
   }
 
   if (card.product === 'loyalty') {
-    const { data: loyaltyProg } = await supabaseAdmin
-      .from('loyalty_programs')
-      .select('slug')
-      .eq('owner_id', card.owner_id)
-      .single();
+    // Prefer strict per-program target_url (/l/<slug>) to prevent open redirects & support multi-tenant programs
+    if (card.target_url && /^\/l\/[a-z0-9-]+$/i.test(card.target_url)) {
+      redirect(`${card.target_url}${tableQuery}`);
+    }
 
-    if (loyaltyProg?.slug) {
-      redirect(`/l/${loyaltyProg.slug}`);
+    if (card.owner_id) {
+      const { data: loyaltyProg } = await supabaseAdmin
+        .from('loyalty_programs')
+        .select('slug')
+        .eq('owner_id', card.owner_id)
+        .eq('is_active', true)
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (loyaltyProg?.slug) {
+        redirect(`/l/${loyaltyProg.slug}${tableQuery}`);
+      }
     }
   }
 

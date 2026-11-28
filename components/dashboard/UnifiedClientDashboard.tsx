@@ -38,7 +38,7 @@ interface UnifiedClientDashboardProps {
   cards: CardWithDetails[];
   companies: Company[];
   fleetCards: CardWithDetails[];
-  loyaltyProgram: { business_name?: string } | null;
+  loyaltyPrograms: Array<{ id: string; slug: string; business_name: string }>;
   userEmail: string;
   defaultDisplayName?: string;
   isSuperAdmin: boolean;
@@ -50,7 +50,7 @@ export default function UnifiedClientDashboard({
   cards,
   companies,
   fleetCards,
-  loyaltyProgram,
+  loyaltyPrograms,
   userEmail,
   defaultDisplayName = '',
   isSuperAdmin,
@@ -58,7 +58,7 @@ export default function UnifiedClientDashboard({
   const router = useRouter();
 
   const hasFleetAccess = isSuperAdmin || companies.length > 0;
-  const hasLoyaltyAccess = isSuperAdmin || Boolean(loyaltyProgram);
+  const hasLoyaltyAccess = isSuperAdmin || loyaltyPrograms.length > 0;
   const isZeroCardIndividual =
     cards.length === 0 && !hasFleetAccess && !hasLoyaltyAccess && !isSuperAdmin;
 
@@ -418,6 +418,42 @@ export default function UnifiedClientDashboard({
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] font-sans antialiased" dir="rtl">
+      {isSuperAdmin && (
+        <div className="max-w-6xl mx-auto px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8">
+          <div className="bg-[#181818] text-white px-4 py-3 sm:px-5 rounded-2xl border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold">
+                وضع البطاقة الشخصية للمشرف
+              </span>
+              <span className="text-xs text-neutral-300">
+                يمكنك العودة في أي وقت لمركز التحكم الشامل لإدارة كل الأنظمة والشركات.
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/admin?tab=loyalty"
+                className="min-h-[44px] px-3.5 py-2 bg-[#272727] hover:bg-neutral-700 border border-white/10 text-white font-semibold rounded-xl text-xs inline-flex items-center transition"
+              >
+                أنظمة الولاء ({loyaltyPrograms.length})
+              </Link>
+              <Link
+                href="/admin?tab=companies"
+                className="min-h-[44px] px-3.5 py-2 bg-[#272727] hover:bg-neutral-700 border border-white/10 text-white font-semibold rounded-xl text-xs inline-flex items-center transition"
+              >
+                الشركات ({companies.length})
+              </Link>
+              <Link
+                href="/admin"
+                className="min-h-[44px] px-4 py-2 bg-white text-neutral-950 hover:bg-neutral-200 font-bold rounded-xl text-xs inline-flex items-center gap-1.5 transition"
+              >
+                <span>العودة لمركز التحكم الشامل (Admin)</span>
+                <ArrowUpLeftIcon size={14} />
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8 flex flex-col lg:flex-row gap-6">
         {/* Clean Role-Isolated Sidebar */}
         <aside className="w-full lg:w-64 shrink-0">
@@ -474,16 +510,24 @@ export default function UnifiedClientDashboard({
             </div>
 
             <div className="flex flex-col gap-2 pt-4 border-t border-neutral-100">
-              {/* Strictly render Restaurant Loyalty ONLY if user owns an active loyalty program or is Super Admin */}
+              {/* Strictly render Restaurant Loyalty ONLY if user owns active loyalty_programs row(s) or is Super Admin */}
               {hasLoyaltyAccess && (
                 <Link
-                  href="/dashboard/loyalty"
-                  className="min-h-[42px] px-3.5 py-2 bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-neutral-800 font-semibold rounded-xl text-xs flex items-center justify-between transition"
+                  href={
+                    loyaltyPrograms.length === 1
+                      ? `/dashboard/loyalty/${encodeURIComponent(loyaltyPrograms[0].slug)}`
+                      : loyaltyPrograms.length > 1
+                      ? '/dashboard/loyalty'
+                      : '/admin?tab=loyalty'
+                  }
+                  className="min-h-[44px] px-3.5 py-2 bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-neutral-800 font-semibold rounded-xl text-xs flex items-center justify-between transition"
                 >
                   <span className="truncate">
-                    {loyaltyProgram?.business_name
-                      ? `ولاء: ${loyaltyProgram.business_name}`
-                      : 'لوحة ولاء المطاعم'}
+                    {loyaltyPrograms.length === 1
+                      ? `ولاء: ${loyaltyPrograms[0].business_name}`
+                      : loyaltyPrograms.length > 1
+                      ? `أنظمة الولاء (${loyaltyPrograms.length})`
+                      : 'إدارة أنظمة الولاء'}
                   </span>
                   <ArrowUpLeftIcon size={15} />
                 </Link>

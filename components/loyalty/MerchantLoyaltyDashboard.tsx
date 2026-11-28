@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   MerchantDashboardData,
   updateLoyaltyProgramSettings,
@@ -17,6 +19,7 @@ interface MerchantLoyaltyDashboardProps {
 export default function MerchantLoyaltyDashboard({
   initialData,
 }: MerchantLoyaltyDashboardProps) {
+  const router = useRouter();
   const [program, setProgram] = useState(initialData.program);
   const [currentPin, setCurrentPin] = useState<string>(
     initialData.program.daily_pin_display || '1234'
@@ -87,6 +90,54 @@ export default function MerchantLoyaltyDashboard({
   return (
     <div className="min-h-screen bg-slate-100 p-3.5 sm:p-6 lg:p-8" dir="rtl">
       <div className="max-w-5xl mx-auto flex flex-col gap-6">
+        {/* Top Super Admin / Multi-Program Switcher Bar */}
+        {(isSuperAdmin || initialData.allPrograms.length > 1) && (
+          <div className="bg-[#181818] text-white px-4 py-3 sm:px-5 sm:py-3.5 rounded-2xl border border-neutral-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/10 text-neutral-200">
+                {isSuperAdmin ? 'تحكم المشرف في أنظمة الولاء' : 'فروع وأنظمة الولاء'}
+              </span>
+              <label htmlFor="loyalty-program-switcher" className="text-xs text-neutral-300">
+                النظام الحالي:
+              </label>
+              <select
+                id="loyalty-program-switcher"
+                value={program.slug}
+                onChange={(e) => {
+                  const targetSlug = e.target.value;
+                  if (targetSlug) {
+                    router.push(`/dashboard/loyalty/${encodeURIComponent(targetSlug)}`);
+                  }
+                }}
+                className="min-h-[44px] px-3 py-2 bg-[#272727] border border-white/15 rounded-xl text-xs font-semibold text-white cursor-pointer"
+              >
+                {initialData.allPrograms.map((p) => (
+                  <option key={p.id} value={p.slug}>
+                    {p.business_name} ({p.slug}) {!p.is_active ? '— متوقف' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {isSuperAdmin && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/admin?tab=loyalty"
+                  className="min-h-[44px] px-3.5 py-2 bg-white text-neutral-950 hover:bg-neutral-200 font-bold rounded-xl text-xs inline-flex items-center gap-1.5 transition"
+                >
+                  <span>+ توليد نظام ولاء جديد</span>
+                </Link>
+                <Link
+                  href="/admin"
+                  className="min-h-[44px] px-3.5 py-2 bg-[#272727] hover:bg-neutral-700 border border-white/15 text-white font-semibold rounded-xl text-xs inline-flex items-center gap-1.5 transition"
+                >
+                  <span>مركز التحكم الشامل (Admin) ↗</span>
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Top Navigation Header */}
         <header className="bg-white p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200/70 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">

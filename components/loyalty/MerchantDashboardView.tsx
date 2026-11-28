@@ -77,5 +77,5 @@ export default async function MerchantDashboardView({
     );
   }
 
-  return <MerchantLoyaltyDashboard initialData={result.data} />;
+  return <MerchantLoyaltyDashboard key={result.data.program.id} initialData={result.data} />;
 }

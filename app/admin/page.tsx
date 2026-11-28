@@ -7,14 +7,18 @@ import AdminBatchDashboard from '@/components/admin/AdminBatchDashboard';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminPage() {
+interface AdminPageProps {
+  searchParams: Promise<{ tab?: string }>;
+}
+
+export default async function AdminPage({ searchParams }: AdminPageProps) {
   const env = getServerSupabaseEnv();
   if (!env.isAuthConfigured) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4 font-sans" dir="rtl">
         <div className="max-w-md w-full bg-white rounded-3xl p-8 text-center border border-neutral-200">
           <h1 className="text-xl font-semibold text-neutral-950 mb-2">إعدادات البيئة غير مكتملة</h1>
-          <p className="text-sm text-neutral-600">تأكد من ضبط مفاتيح Supabase على Vercel.</p>
+          <p className="text-sm text-neutral-600">تأكد من ضبط مفاتيح Supabase في إعدادات السيرفر.</p>
         </div>
       </div>
     );
@@ -51,7 +55,7 @@ export default async function AdminPage() {
         <div className="max-w-md w-full bg-white rounded-3xl p-8 text-center border border-neutral-200">
           <h1 className="text-xl font-semibold text-neutral-950 mb-2">تسجيل دخول المشرف</h1>
           <p className="text-sm text-neutral-600 mb-6">
-            يرجى تسجيل الدخول بحساب مشرف المنصة للوصول إلى مركز التجهيز والإدارة.
+            يرجى تسجيل الدخول بحساب مشرف المنصة للوصول إلى مركز القيادة والإدارة الشامل.
           </p>
           <Link
             href="/auth/login?redirect=/admin"
@@ -71,7 +75,7 @@ export default async function AdminPage() {
           <h1 className="text-xl font-semibold text-neutral-950 mb-2">حساب غير مضاف كمشرف عام</h1>
           <p className="text-sm text-neutral-600 mb-4 leading-relaxed">
             أنت مسجل حالياً بالبريد (<span className="font-mono">{userEmail}</span>). لإدارة كروتك أو شركتك اذهب للوحة التحكم، أو أضف هذا البريد في متغير{' '}
-            <code className="font-mono bg-neutral-100 px-1.5 py-0.5 rounded">ADMIN_EMAILS</code> على Vercel.
+            <code className="font-mono bg-neutral-100 px-1.5 py-0.5 rounded">ADMIN_EMAILS</code> في إعدادات السيرفر.
           </p>
           <Link
             href="/dashboard"
@@ -84,13 +88,18 @@ export default async function AdminPage() {
     );
   }
 
-  const dashboardData = await getAdminDashboardData();
+  const [params, dashboardData] = await Promise.all([searchParams, getAdminDashboardData()]);
 
   return (
     <AdminBatchDashboard
+      key={params.tab || 'overview'}
       cards={dashboardData.cards}
       batches={dashboardData.batches}
       companies={dashboardData.companies}
+      loyaltyPrograms={dashboardData.loyaltyPrograms}
+      stats={dashboardData.stats}
+      adminEmail={dashboardData.adminEmail || userEmail}
+      initialTab={params.tab}
     />
   );
 }

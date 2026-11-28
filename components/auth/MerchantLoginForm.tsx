@@ -192,7 +192,7 @@ export default function MerchantLoginForm({
                 maxLength={80}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="مثال: م. أحمد وسيم"
+                placeholder="مثال: كريم محمود"
                 className="w-full min-h-[48px] px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-950 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900/15 focus:border-neutral-900 transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
               />
             </div>
