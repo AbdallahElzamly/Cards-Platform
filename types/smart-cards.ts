@@ -90,6 +90,7 @@ export interface CardSocialLinks {
   privacy_mode_active?: boolean;
   lost_mode?: boolean;
   admin_provisioned?: boolean;
+  is_free_profile?: boolean;
   visible_fields?: Record<string, boolean>;
   [key: string]: unknown;
 }
@@ -102,6 +103,26 @@ export interface Card {
   status: CardStatus;
   target_url: string | null;
   batch_name: string | null;
+  is_free_profile?: boolean;
+  created_at: string;
+}
+
+export type CardOrderRequesterType = 'owner' | 'visitor';
+export type CardOrderSurface = 'public_profile' | 'dashboard' | 'free_signup';
+export type CardOrderStatus = 'requested' | 'contacted' | 'completed' | 'cancelled';
+
+export interface CardOrderRequest {
+  id: string;
+  source_card_id: string | null;
+  source_slug: string | null;
+  requester_user_id: string | null;
+  requester_type: CardOrderRequesterType;
+  source_surface: CardOrderSurface;
+  is_from_free_profile: boolean;
+  requester_name: string;
+  requester_phone: string;
+  requester_note: string | null;
+  status: CardOrderStatus;
   created_at: string;
 }
 
