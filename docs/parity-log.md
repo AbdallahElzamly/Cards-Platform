@@ -411,3 +411,83 @@
   - `npm run build`: passed Next.js 16.4.6 (Turbopack) build including `/api/v1/*`, `/nfc-compatibility`, `/help`, `/blog`, `/blog/[slug]`, `/robots.txt`, `/sitemap.xml` (exit code 0)
   - Git Push: pushed `feature/competitor-parity` to `origin` (`main` untouched, zero deploys, zero payment/physical product changes).
 
+---
+
+## 14. Phase 4 Governance — 5 Committees × 11 Experts (Multi-Platform Reviews, AI Egyptian Arabic Articles, Feature-Flagged Meeting Notes)
+
+### Committee Alpha — Product & UX Strategy (11 Experts)
+1. **Product Lead** — Scopes Phase 4 features (17–19): Multi-platform review links (Google, Facebook, TripAdvisor, optional other) with equal prominence and zero gating; Egyptian Arabic AI article generator for shop profile/blog (owner-approved before publishing); and strictly feature-flagged (OFF by default) text-only AI call/meeting notes with explicit consent and delete-on-request.
+2. **Anti-Gating Ethics Officer** — Mandates equal button/card size, equal visual weight, zero rating pre-check, zero unhappy-customer routing, Google default, and a clear Dashboard compliance banner (`REVIEW_POLICY_NOTE_AR`).
+3. **Egyptian Arabic Editorial Lead** — Crafts the AI shop article generator so outputs feel genuinely Egyptian colloquial/accessible without hype or forbidden claims.
+4. **Human-in-the-Loop Reviewer** — Guarantees AI articles save ONLY as `status = 'draft'` and require explicit owner editing & `"اعتماد ونشر المقال"` click before public visibility on `/blog/[slug]` or `/c/[slug]`.
+5. **Privacy & Legal Risk Advisor** — Evaluates Feature (19) under Egyptian Personal Data Protection Law No. 151/2020 & telecom recording consent rules: keeps feature flag `FEATURE_AI_MEETING_NOTES` strictly `false` (OFF) by default, skips server/client raw audio recording & storage completely, requires explicit two-party consent acknowledgment, and enforces 1-click hard deletion.
+6. **Public Card Conversion Lead** — Ensures the equal-prominence multi-platform review links section on `/c/[slug]` lets visitors pick any platform freely in one tap.
+7. **Shop Profile Discovery Lead** — Displays owner-published articles neatly inside `/c/[slug]` when published rows exist.
+8. **Hospitality & Local Business Advisor** — Covers Cairo/Alexandria cafes, clinics, and salons needing Google, Facebook, TripAdvisor, or custom booking/review URLs side-by-side.
+9. **Brand & Visual Neutrality Auditor** — Verifies ZERO Google logo (`GoogleIcon`) and ZERO 5-star imagery anywhere in Phase 4 UI.
+10. **Information Architect** — Places Multi-Platform Reviews, AI Article Studio, and conditional Meeting Notes cleanly inside Dashboard `growth` tab.
+11. **Merchant Empathy Reviewer** — Keeps every toggle, URL validation error, and consent box clear and concise in Egyptian Arabic.
+
+### Committee Beta — UI/UX & Apple HIG Craft (11 Experts)
+1. **Visual Equality Auditor** — Enforces identical card padding, typography, border styling, and height across Google, Facebook, TripAdvisor, and custom review cards on `/c/[slug]`.
+2. **Design System Enforcer** — Keeps `#0B0B0F`, `#13131A`, `#7C3AED`, `#C8FF2E`, `Thamanyah Sans`, and RTL-first discipline.
+3. **Compliance Banner Designer** — Designs a prominent high-contrast `REVIEW_POLICY_NOTE_AR` callout above Dashboard multi-review toggles.
+4. **Editorial Draft UI Designer** — Shows explicit `"مسودة — لن تُنشر قبل موافقتك"` status chip beside live title/excerpt/markdown editor.
+5. **Consent Screen Specialist** — Designs an explicit un-bypassable consent confirmation card unlocking meeting note summarization ONLY when the feature flag is enabled.
+6. **Touch Target Inspector** — Enforces `>= 44px` buttons across review platform links, publish triggers, and `"حذف نهائي"` delete controls.
+7. **RTL & BiDi Typographer** — Keeps review URLs and slugs `dir="ltr"` cleanly.
+8. **Empty State & Fallback Designer** — Smoothly hides meeting notes UI when flag is OFF (`false` default).
+9. **Mobile 360px QA Designer** — Uses 1-col / balanced equal-width grid on mobile so no review platform overshadows another.
+10. **Accessibility & Contrast Auditor** — Maintains WCAG AA/AAA text contrast across status badges and links.
+11. **Toast & Feedback Lead** — Gives instant confirmation on saving review links, publishing drafts, and deleting notes.
+
+### Committee Gamma — Architecture, Next.js 16 & Supabase Engineering (11 Experts)
+1. **App Router Architect** — Loads published profile articles cleanly in `app/c/[slug]/page.tsx` with migration-safe `try/catch` fallback.
+2. **Multi-Review Normalization Engineer** — Builds `lib/multi-reviews.ts` normalizing legacy `google_review_url` into `review_links` with Google default and strict `validateSafeExternalUrl`.
+3. **AI Article Engine Engineer** — Builds `lib/ai-article-generator.ts` with optional `GEMINI_API_KEY` REST generation + structured Egyptian Arabic template fallback + forbidden-claim sanitizer.
+4. **Blog Publishing Engineer** — Builds `app/actions/ai-articles.ts` revalidating `/blog`, `/blog/[slug]`, and `/c/[slug]` strictly upon explicit owner publish approval.
+5. **Feature-Flag Architect** — Implements `isMeetingNotesFeatureEnabled()` returning `false` unless `FEATURE_AI_MEETING_NOTES === 'true'` or `NEXT_PUBLIC_FEATURE_AI_MEETING_NOTES === 'true'`.
+6. **Zero-Audio Privacy Engineer** — Designs `meeting_notes` schema and `app/actions/meeting-notes.ts` with ZERO audio storage columns (`consent_confirmed = true` CHECK constraint, text transcript/summary/action items only).
+7. **Postgres & RLS Engineer** — Authors `supabase/migrations/20261205_phase4_multi_reviews_ai_blog_notes.sql` with strict owner-only RLS policies.
+8. **Rate-Limit Engineer** — Protects AI article draft generation and meeting summarization via `consumeRateLimit`.
+9. **Migration-Lag Engineer** — Handles `42P01`/`42703`/`PGRST204`/`PGRST205` gracefully everywhere.
+10. **Static Analysis Engineer** — Keeps `tsc --noEmit` and `eslint` at 0 errors / 0 warnings.
+11. **Automated QA Engineer** — Builds `scripts/verify-phase4-parity.ts` testing equal-prominence normalization, draft-only AI generation, feature flag default OFF, SQL schema audio exclusion, and full compliance scanning.
+
+### Committee Delta — Red Team: Adversarial Security, Policy & Legal Audit (11 Experts)
+1. **Review-Gating Hunter** — Audits `lib/multi-reviews.ts`, `MultiPlatformReviewsPanel.tsx`, and `SmartBusinessCardClient.tsx` to verify ZERO rating gates, ZERO "satisfied vs unsatisfied" bifurcations, and strictly equal button dimensions.
+2. **Call-Recording Legal & Privacy Red Team** — Flags raw voice/call recording under Egyptian Law No. 151/2020 & telecom interception rules; enforces: (a) feature OFF by default, (b) **audio recording & file storage skipped/excluded** from schema & server actions (only text transcripts entered/confirmed after explicit consent), (c) hard SQL `CHECK (consent_confirmed = true)`, (d) immediate hard delete.
+3. **AI Hallucination & Compliance Attacker** — Checks `lib/ai-article-generator.ts` outputs to block discounts, Maps ranking claims, "works on any phone", and unapproved auto-publishing.
+4. **Stored XSS & URL Injection Attacker** — Validates all platform review URLs via `validateSafeExternalUrl` (`javascript:` / internal hosts blocked) and renders article markdown safely as plain paragraphs without HTML injection.
+5. **Authorization Bypass Attacker** — Tests `publishOwnerArticleAction` and `deleteMeetingNoteAction` against cross-user IDs; blocked by strict `owner_id === user.id` checks and RLS.
+6. **Brand Trademark & Star-Imagery Auditor** — Verifies ZERO `GoogleIcon` and ZERO 5-star icons/text (`★★★★★`, `5 نجوم`) across Phase 4.
+7. **Feature-Flag Bypass Tester** — Calls `createMeetingNoteAction` when `FEATURE_AI_MEETING_NOTES` is unset; immediately rejected server-side before hitting DB.
+8. **Consent Bypass Tester** — Attempts `createMeetingNoteAction` with `consentConfirmed: false` even when flag is ON; rejected at both TS guard and SQL CHECK constraint.
+9. **Physical Products & Payments Auditor** — Confirms zero stands/stickers/metal cards/bundles/shop and zero payment changes.
+10. **Edge Bundle Compatibility Tester** — Confirms pure fetch/JS compatibility with Next.js 16 + OpenNext.
+11. **Git Scope & Deploy Safety Auditor** — Confirms `feature/competitor-parity` only, `main` untouched, zero deploys.
+
+### Committee Epsilon — Final Judge: Release Gate (11 Experts)
+1. **Chief Product Judge** — Signs off on Phase 4 items (17–19).
+2. **Chief Anti-Gating & Policy Judge** — Signs off on equal-prominence multi-platform review links and mandatory Dashboard policy disclosure.
+3. **Chief Editorial & AI Safety Judge** — Signs off on human-in-the-loop Egyptian Arabic AI article drafts (`draft` -> owner approval -> publish).
+4. **Chief Privacy & Legal Judge** — Signs off on keeping AI Meeting Notes OFF by default, skipping audio recording/storage, enforcing explicit consent, and guaranteeing hard delete on request.
+5. **Chief Security Judge** — Signs off on RLS, rate limits, URL sanitization, and ownership validation.
+6. **Chief Brand/HIG Judge** — Signs off on KUWI palette, Egyptian Arabic clarity, RTL discipline, and >=44px targets.
+7. **Chief Static-Analysis Judge** — Signs off on clean `tsc --noEmit` and `eslint`.
+8. **Chief Regression QA Judge** — Signs off on `verify-phase0` through `verify-phase4` + `verify-loyalty` + `npm run build`.
+9. **Chief Cloud Ops Judge** — Verifies migration ordering (`20261201`–`20261205`) and optional env var documentation for the user.
+10. **Chief Git/PR Judge** — Signs off on clean atomic commit history and push to `origin/feature/competitor-parity`.
+11. **Presiding Chair** — Authorizes final completion report and user apply checklist.
+
+## 15. Phase 4 Decision Matrix (D4.1–D4.6)
+
+| ID | Topic | Chosen Decision | Rejected Alternative | Delta Mitigation | Epsilon Verdict |
+|---|---|---|---|---|---|
+| **D4.1** | Multi-Platform Reviews | Support `google` (default), `facebook`, `tripadvisor`, `other` with identical UI prominence and free visitor choice. | Rating pre-check or highlighting positive-only paths. | Identical CSS/layout classes for every card + `REVIEW_POLICY_NOTE_AR`. | **APPROVED** |
+| **D4.2** | Compliance & Imagery Guard | Neutral UI icon + text label on review buttons; zero `GoogleIcon`, zero 5-star imagery, zero Maps ranking claims. | Displaying 5-star icons or platform logos. | Automated regex assertions in `verify-phase4-parity.ts`. | **APPROVED** |
+| **D4.3** | AI Arabic Article Generator | Generates Egyptian Arabic `blog_posts` strictly as `status: 'draft'`; owner edits and clicks Publish before live visibility. | Auto-publishing AI content directly to `/blog`. | Forbidden-claim filter + explicit `"مسودة"` status badge + owner RLS. | **APPROVED** |
+| **D4.4** | Meeting Notes Feature Flag | Strictly behind `FEATURE_AI_MEETING_NOTES` / `NEXT_PUBLIC_FEATURE_AI_MEETING_NOTES` (`false` default). | Enabling call notes globally without operator opt-in. | Server actions hard-reject requests whenever flag !== `'true'`. | **APPROVED** |
+| **D4.5** | Audio Recording Policy Skip | **Documented Skip:** Audio file recording & audio storage excluded to avoid wiretapping/privacy risk under Egyptian Law 151/2020; accepts text notes/transcripts only after explicit consent. | Capturing/uploading `.webm`/`.wav` call recordings to storage. | Zero audio columns in `meeting_notes` table + `CHECK (consent_confirmed = true)`. | **APPROVED** |
+| **D4.6** | Delete on Request | Immediate hard `DELETE` (`deleteMeetingNoteAction`) scoped strictly to `owner_id`. | Soft-delete retaining transcripts indefinitely. | Permanent row deletion + owner-only Supabase RLS. | **APPROVED** |
+

@@ -99,6 +99,7 @@ export interface CardSocialLinks {
   custom_link_url?: string;
   google_review_url?: string;
   tap_opens_google_review?: boolean;
+  review_links?: ReviewPlatformLink[];
   surface_theme?: CardSurfaceTheme;
   design_layout?: CardDesignLayout;
   qr_config?: QrCustomConfig;
@@ -254,6 +255,29 @@ export interface BlogPostRecord {
   category: string;
   status: 'draft' | 'published';
   published_at: string | null;
+  created_at: string;
+}
+
+export type ReviewPlatform = 'google' | 'facebook' | 'tripadvisor' | 'other';
+
+export interface ReviewPlatformLink {
+  id: string;
+  platform: ReviewPlatform;
+  label?: string;
+  url: string;
+  enabled: boolean;
+}
+
+export interface MeetingNoteRecord {
+  id: string;
+  owner_id: string;
+  card_id: string | null;
+  title: string;
+  consent_confirmed: true;
+  consent_confirmed_at: string;
+  transcript_text: string;
+  summary_text: string;
+  action_items: string[];
   created_at: string;
 }
 
