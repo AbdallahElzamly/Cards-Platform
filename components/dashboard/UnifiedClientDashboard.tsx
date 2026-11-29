@@ -52,6 +52,7 @@ import {
   SparklesIcon,
   StarIcon,
   UsersIcon,
+  WalletIcon,
   WhatsAppIcon,
 } from '@/components/ui/Icons';
 
@@ -1857,6 +1858,34 @@ export default function UnifiedClientDashboard({
                           / 350 B
                         </span>
                       </a>
+
+                      <div className="pt-2 border-t border-white/10 flex flex-col gap-2 text-right">
+                        <div className="flex items-center justify-between gap-2 text-xs font-bold text-white">
+                          <span className="inline-flex items-center gap-1.5">
+                            <WalletIcon size={14} className="text-[#C8FF2E]" />
+                            <span>هياكل Apple & Google Wallet (JSON)</span>
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#9A9AB0] leading-relaxed">
+                          ملفات بنية المحفظة الجاهزة للمطورين (التفعيل الفعلي على الموبايل يتطلب توقيع شهادات Apple / Google Issuer كما في دليل التوثيق).
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <a
+                            href={`/api/wallet/${selectedCard.business_card.slug}?provider=apple`}
+                            className="min-h-[44px] px-3 py-2 rounded-xl bg-white/5 border border-white/15 hover:bg-white/10 text-[11px] font-bold text-white flex items-center justify-center gap-1.5 transition"
+                          >
+                            <DownloadIcon size={13} />
+                            <span>Apple pass.json</span>
+                          </a>
+                          <a
+                            href={`/api/wallet/${selectedCard.business_card.slug}?provider=google`}
+                            className="min-h-[44px] px-3 py-2 rounded-xl bg-white/5 border border-white/15 hover:bg-white/10 text-[11px] font-bold text-white flex items-center justify-center gap-1.5 transition"
+                          >
+                            <DownloadIcon size={13} />
+                            <span>Google Wallet JSON</span>
+                          </a>
+                        </div>
+                      </div>
                     </>
                   )}
                 </div>
