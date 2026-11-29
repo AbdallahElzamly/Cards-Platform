@@ -207,10 +207,17 @@
 | **D1.7** | Security & Rate Limits | RLS on all tables, rate limiting on `/api/vcard/[slug]`, `/api/qr/[slug]`, and `createAdditionalProfileAction`, strict server input validation. | Unthrottled public API endpoints. | Distributed Postgres-backed `consumeRateLimit` with memory fallback. | **APPROVED** |
 
 ## 7. Phase 1 Verification Log
-- **Step 1 (Governance, Migration, Pure Libs & Tests):** Pending execution.
-- **Step 2 (Per-Card Analytics):** Pending execution.
-- **Step 3 (30-Second Onboarding):** Pending execution.
-- **Step 4 (Offline Sharing, NTAG215 vCard & PNG/SVG QR):** Pending execution.
-- **Step 5 (Multi-Profile Quick Switching):** Pending execution.
-- **Step 6 (Full Suite Verification & PR Push):** Pending execution.
+- **Step 1 (`063b7c2`) — Governance, Migration, Pure Libs & Tests:** Appended Phase 1 5×11 committees & D1.1–D1.7 decisions to `docs/parity-log.md`, installed `qrcode` + `@types/qrcode`, created `supabase/migrations/20261202_phase1_analytics_and_profiles.sql`, updated `types/smart-cards.ts`, created `lib/card-analytics.ts`, `lib/vcard-compact.ts`, `lib/qr-download.ts`, and `scripts/verify-phase1-parity.ts`. Passed `tsc --noEmit`, `eslint`, `verify-phase1-parity.ts`, and `verify-phase0-parity.ts`.
+- **Step 2 (`a7ae9cd`) — Per-Card Analytics:** Hardened `lib/record-scan.ts` (sanitized city/country, zero raw IPs stored), expanded `app/dashboard/page.tsx` to 180-day scan/event/lead bundles with primary-first sorting, created `components/dashboard/PerCardAnalyticsPanel.tsx` (views, NFC taps, QR scans, link clicks, conversion rate, top 5 cities, iOS/Android split, 7d/14d/30d/90d/custom date filters + period comparison), and wired into `UnifiedClientDashboard.tsx`. Passed `tsc --noEmit`, `eslint` (0 warnings), and `verify-phase1-parity.ts`.
+- **Step 3 (`cc53290`) — 30-Second Onboarding:** Extended `app/actions/free-profile.ts`, created `app/start/page.tsx` & `components/free/QuickOnboardingClient.tsx` (Name, Shop, optional Google Review link, Done, auto-confirmed with no email verification), updated `FreeProfileSignupClient.tsx`, `IndividualOnboardingWizard.tsx`, and `SiteFooter.tsx`. Passed `tsc --noEmit`, `eslint`, `verify-phase1-parity.ts`, and `verify-phase0-parity.ts`.
+- **Step 4 (`0d4197e`) — Offline-Safe Sharing:** Updated `app/api/vcard/[slug]/route.ts` (rate-limited + `?compact=1` `<=350` bytes NTAG215 mode), created `app/api/qr/[slug]/route.ts` (rate-limited PNG/SVG QR), `components/cards/ProfileQrCard.tsx`, `components/ui/KuwiBrandedLoader.tsx`, `components/ui/OfflineRetryButton.tsx`, `app/loading.tsx`, `app/c/[slug]/loading.tsx`, `app/offline/page.tsx`, upgraded `public/sw.js` (`kuwi-static-v2` branded offline fallback), updated `SmartBusinessCardClient.tsx` & `UnifiedClientDashboard.tsx` (branded loader, offline compact vCard Blob fallback, local PNG/SVG QR). Passed `tsc --noEmit`, `eslint`, `verify-phase1-parity.ts`, and `verify-phase0-parity.ts`.
+- **Step 5 (`0712b69`) — Multi-Profile Account Switching:** Created `app/actions/profiles.ts` (`MAX_PROFILES_PER_ACCOUNT = 5`, rate-limited creation, primary pinning), updated `app/actions/dashboard.ts` (`profile_label` persistence), created `components/dashboard/ProfileSwitcherBar.tsx`, and wired switcher + modal + label editing into `UnifiedClientDashboard.tsx`. Passed `tsc --noEmit`, `eslint`, and `verify-phase1-parity.ts`.
+- **Step 6 (Full Verification & PR Push):**
+  - `npx tsc --noEmit`: passed (exit code 0)
+  - `npx eslint app components lib types scripts`: passed (exit code 0, 0 errors, 0 warnings)
+  - `node scripts/verify-phase1-parity.ts`: passed all unit assertions and 12-file compliance scan (exit code 0)
+  - `node scripts/verify-phase0-parity.ts`: passed all unit assertions and 8-file compliance scan (exit code 0)
+  - `node scripts/verify-loyalty.ts`: passed all 14 assertions (exit code 0)
+  - `npm run build`: passed Next.js 16.4.6 (Turbopack) compilation and route generation including `/start`, `/offline`, `/api/qr/[slug]`, `/api/vcard/[slug]`, `/dashboard`, `/c/[slug]`, `/free`, `/admin` (exit code 0)
+  - Scope & Git Audit: `feature/competitor-parity` only, zero payment/pricing changes, zero physical products, zero deploys, `main` untouched.
 
