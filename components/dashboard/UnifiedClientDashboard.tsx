@@ -43,6 +43,7 @@ import AchievementsStrip from './AchievementsStrip';
 import PwaInstallBanner from './PwaInstallBanner';
 import MultiPlatformReviewsPanel from './MultiPlatformReviewsPanel';
 import AiArticleStudioPanel from './AiArticleStudioPanel';
+import MeetingNotesPanel from './MeetingNotesPanel';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import {
@@ -1986,6 +1987,7 @@ export default function UnifiedClientDashboard({
                   'نشاطنا'
                 }
               />
+              <MeetingNotesPanel key={`notes-${selectedCard.id}`} cardId={selectedCard.id} />
               <IntegrationsApiPanel />
             </div>
           )}
