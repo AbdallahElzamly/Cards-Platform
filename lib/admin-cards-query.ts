@@ -21,6 +21,7 @@ export interface AdminCardQueryItem {
   status: CardStatus;
   target_url: string | null;
   batch_name: string | null;
+  is_free_profile?: boolean | null;
   deleted_at?: string | null;
   deleted_by?: string | null;
   created_at: string;
@@ -36,6 +37,8 @@ export interface AdminCardsQueryState {
   status: 'ALL' | CardStatus;
   product: 'ALL' | CardProduct;
   batch: string;
+  freeOnly?: boolean;
+  days?: 7 | 30 | 90;
   sort: AdminCardSortField;
   dir: SortDirection;
   page: number;
@@ -49,6 +52,8 @@ export const DEFAULT_ADMIN_CARDS_QUERY: AdminCardsQueryState = {
   status: 'ALL',
   product: 'ALL',
   batch: 'ALL',
+  freeOnly: false,
+  days: 30,
   sort: 'created_at',
   dir: 'desc',
   page: 1,
@@ -117,6 +122,11 @@ export function parseAdminCardsSearchParams(
       : 'ALL';
 
   const batch = (get('batch') || '').trim() || 'ALL';
+  const freeOnly = get('free') === '1' || get('free') === 'true';
+
+  const parsedDays = Number.parseInt(get('days') || '30', 10);
+  const days: 7 | 30 | 90 =
+    parsedDays === 7 || parsedDays === 30 || parsedDays === 90 ? parsedDays : 30;
 
   const rawSort = get('sort');
   const sort: AdminCardSortField =
@@ -136,7 +146,7 @@ export function parseAdminCardsSearchParams(
     ? (parsedSize as 25 | 50 | 100)
     : 25;
 
-  return { tab, view, q, status, product, batch, sort, dir, page, pageSize };
+  return { tab, view, q, status, product, batch, freeOnly, days, sort, dir, page, pageSize };
 }
 
 export function serializeAdminCardsSearchParams(state: AdminCardsQueryState): string {
@@ -147,6 +157,8 @@ export function serializeAdminCardsSearchParams(state: AdminCardsQueryState): st
   if (state.status !== 'ALL') params.set('status', state.status);
   if (state.product !== 'ALL') params.set('product', state.product);
   if (state.batch !== 'ALL') params.set('batch', state.batch);
+  if (state.freeOnly) params.set('free', '1');
+  if (state.days && state.days !== 30) params.set('days', String(state.days));
 
   const defaultSort: AdminCardSortField = state.view === 'trash' ? 'deleted_at' : 'created_at';
   if (state.sort !== defaultSort) params.set('sort', state.sort);
@@ -168,12 +180,19 @@ function getCardOwnerSortValue(c: AdminCardQueryItem): string {
 
 export function filterAndSortAdminCards<T extends AdminCardQueryItem>(
   cards: T[],
-  state: Pick<AdminCardsQueryState, 'q' | 'status' | 'product' | 'batch' | 'sort' | 'dir'>
+  state: Pick<AdminCardsQueryState, 'q' | 'status' | 'product' | 'batch' | 'freeOnly' | 'sort' | 'dir'>
 ): T[] {
   const query = state.q.trim().toLowerCase();
 
   const filtered = cards.filter((c) => {
-    if (state.batch !== 'ALL' && (c.batch_name || '') !== state.batch) return false;
+    if (state.freeOnly && !c.is_free_profile) return false;
+    if (state.batch !== 'ALL') {
+      if (state.batch === 'بدون دفعة') {
+        if ((c.batch_name || '').trim() !== '') return false;
+      } else if ((c.batch_name || '') !== state.batch) {
+        return false;
+      }
+    }
     if (state.product !== 'ALL' && c.product !== state.product) return false;
     if (state.status !== 'ALL' && c.status !== state.status) return false;
     if (!query) return true;
