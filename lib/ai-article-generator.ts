@@ -81,7 +81,7 @@ export async function generateEgyptianArabicArticleDraft(params: {
   const prompt = [
     'Write a helpful blog article in natural, warm, respectful Egyptian colloquial Arabic (العامية المصرية).',
     'Output valid JSON ONLY with keys: title, excerpt, contentMarkdown, category.',
-    'Rules: Do NOT include discounts, coupons, star ratings (5 stars), Google Maps ranking promises, physical stands/stickers, or "works on any phone". Keep content practical and 180-260 words.',
+    'Rules: Do NOT include discounts, coupons, star ratings, search ranking promises, physical stands/stickers, or universal phone compatibility claims. Keep content practical and 180-260 words.',
     `Shop / Profile Name: ${params.shopName.slice(0, 80)}`,
     `Topic: ${params.topic.slice(0, 140)}`,
     params.audience ? `Target Audience: ${params.audience.slice(0, 100)}` : '',

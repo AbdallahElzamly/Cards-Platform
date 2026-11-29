@@ -942,7 +942,7 @@ function SmartBusinessCardInner({
           </div>
         </div>
 
-        {/* Equal-Prominence Multi-Platform Review Links (Zero Review Gating — Customer Chooses Freely) */}
+        {/* Equal-Prominence Multi-Platform Review Links (Customer Chooses Freely) */}
         {(() => {
           const activeReviews =
             socials.visible_fields?.google_review_url === false
