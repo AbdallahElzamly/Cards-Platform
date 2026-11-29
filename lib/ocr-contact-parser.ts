@@ -8,10 +8,10 @@ export interface ParsedBusinessCardContact {
 }
 
 const JOB_TITLE_KEYWORDS =
-  /\b(ceo|cto|cfo|coo|founder|co-founder|director|manager|engineer|developer|designer|consultant|doctor|dr\.|specialist|sales|marketing|lead|head|executive|architect|المدير|مدير|مهندس|دكتور|استشاري|محامي|محاسب|مؤسس|رئيس|أخصائي|مسؤول|تسويق|مبيعات)\b/i;
+  /(?:\b(?:ceo|cto|cfo|coo|founder|co-founder|director|manager|engineer|developer|designer|consultant|doctor|dr\.|specialist|sales|marketing|lead|head|executive|architect)\b|المدير|مدير|مهندس|دكتور|استشاري|محامي|محاسب|مؤسس|رئيس|أخصائي|مسؤول|تسويق|مبيعات)/i;
 
 const COMPANY_KEYWORDS =
-  /\b(ltd|llc|inc|corp|group|company|co\.|solutions|studio|agency|clinic|hospital|center|lab|tech|eg|شركة|مؤسسة|مجموعة|عيادة|مركز|مطعم|كافيه|مكتب|استوديو)\b/i;
+  /(?:\b(?:ltd|llc|inc|corp|group|company|co\.|solutions|studio|agency|clinic|hospital|center|lab|tech|eg)\b|شركة|مؤسسة|مجموعة|عيادة|مركز|مطعم|كافيه|مكتب|استوديو)/i;
 
 function normalizeArabicDigits(raw: string): string {
   const arabicIndic = '٠١٢٣٤٥٦٧٨٩';
