@@ -4,6 +4,20 @@ export type CardStatus = 'unclaimed' | 'active' | 'suspended' | 'lost';
 
 export type CardSurfaceTheme = 'obsidian' | 'pearl' | 'titanium' | 'emerald' | 'amber';
 
+export type CardDesignLayout =
+  | 'classic'
+  | 'executive'
+  | 'split_glass'
+  | 'compact_bio'
+  | 'creator_grid';
+
+export interface QrCustomConfig {
+  fgColor: string;
+  bgColor: string;
+  margin?: number;
+  frameLabel?: string;
+}
+
 export type PrivacyPreset = 'full' | 'work' | 'social';
 
 export const PRIVACY_PRESET_FIELDS: Record<PrivacyPreset, Record<string, boolean>> = {
@@ -86,6 +100,9 @@ export interface CardSocialLinks {
   google_review_url?: string;
   tap_opens_google_review?: boolean;
   surface_theme?: CardSurfaceTheme;
+  design_layout?: CardDesignLayout;
+  qr_config?: QrCustomConfig;
+  google_place_id?: string;
   privacy_preset?: PrivacyPreset;
   privacy_mode_active?: boolean;
   lost_mode?: boolean;
@@ -159,8 +176,64 @@ export interface CardLead {
   business_card_id: string;
   visitor_name: string;
   visitor_phone: string;
+  visitor_email?: string | null;
   visitor_note: string | null;
   source?: string;
+  created_at: string;
+}
+
+export interface ReviewCountSnapshot {
+  id: string;
+  owner_id: string;
+  card_id: string;
+  source_provider: 'google_places_api' | 'manual_stub';
+  place_id: string | null;
+  review_count: number;
+  previous_count: number | null;
+  delta: number;
+  notes: string | null;
+  checked_at: string;
+}
+
+export type ReviewReplyLanguage = 'ar-EG' | 'en';
+export type ReviewReplyTone = 'warm' | 'professional' | 'apologetic';
+
+export interface ReviewReplyDraft {
+  id: string;
+  owner_id: string;
+  card_id: string;
+  reviewer_name: string | null;
+  review_text: string;
+  language: ReviewReplyLanguage;
+  tone: ReviewReplyTone;
+  draft_text: string;
+  provider: 'gemini' | 'template';
+  status: 'draft' | 'approved' | 'copied';
+  approved_at: string | null;
+  created_at: string;
+}
+
+export interface LeadEmailTemplate {
+  id?: string;
+  card_id: string;
+  template_name: string;
+  subject: string;
+  body: string;
+  auto_send_enabled: boolean;
+  delay_minutes: number;
+  updated_at?: string;
+}
+
+export interface LeadFollowupLog {
+  id: string;
+  card_id: string;
+  lead_id: string | null;
+  recipient_name: string;
+  recipient_email: string | null;
+  subject: string;
+  rendered_body: string;
+  delivery_mode: 'resend' | 'queued_manual' | 'mailto';
+  status: 'sent' | 'queued' | 'failed';
   created_at: string;
 }
 

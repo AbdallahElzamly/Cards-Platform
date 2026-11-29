@@ -221,3 +221,84 @@
   - `npm run build`: passed Next.js 16.4.6 (Turbopack) compilation and route generation including `/start`, `/offline`, `/api/qr/[slug]`, `/api/vcard/[slug]`, `/dashboard`, `/c/[slug]`, `/free`, `/admin` (exit code 0)
   - Scope & Git Audit: `feature/competitor-parity` only, zero payment/pricing changes, zero physical products, zero deploys, `main` untouched.
 
+---
+
+## 8. Phase 2 Governance — 5 Committees × 11 Experts (Custom Designs/QR, Reviews Monitor & Drafts, Wallet Structure, Follow-Up Automation, Email Signature)
+
+### Committee Alpha — Product & UX Strategy (11 Experts)
+1. **Product Lead** — Scopes Phase 2 deliverables (5–10): 5 card design layouts, custom QR with contrast gate, allowed-source review count monitor (stub-ready), owner-approved AI review reply drafts, Apple/Google Wallet pass JSON structures + docs, editable lead follow-up automation, and email signature generator.
+2. **Conversion Strategist** — Keeps card customization visual and immediate with live side-by-side preview in `Edit` & `QR` tabs without adding friction.
+3. **Arabic Copywriter (Egyptian)** — Crafts warm Egyptian Arabic review reply templates, clear contrast warnings, and ready-to-use follow-up email templates.
+4. **Print & Camera Scan Lead** — Enforces dark-on-light foreground/background contrast (`>= 4.5:1`) so customized QR codes never fail physical/screen camera scans.
+5. **Hospitality & SMB Advisor** — Shapes review reply tones (دافئ / رسمي / اعتذار وحل) so restaurant/clinic owners respond fast while keeping 100% manual approval.
+6. **Sales Ops Specialist** — Designs lead follow-up variables (`{{visitor_name}}`, `{{owner_name}}`, `{{company}}`, `{{card_url}}`) with instant Resend or `mailto:` delivery.
+7. **Branding & Signature Designer** — Structures table-based HTML email signatures with clickable card CTA and PNG QR for Gmail, Outlook, and Apple Mail.
+8. **Wallet Experience Lead** — Ensures Apple/Google Wallet JSON exports transparently show issuer signing requirements without misleading users.
+9. **Compliance & Trust Officer** — Audits every Phase 2 feature against zero review gating, zero Google logo, zero 5-star imagery, zero Maps ranking claims, and zero physical products.
+10. **Information Architect** — Keeps mobile navigation compact by grouping growth/assistant tools cleanly without bloating the mobile bottom bar.
+11. **Merchant Empathy Reviewer** — Guarantees graceful empty states and instant copy/export feedback for non-technical Egyptian business owners.
+
+### Committee Beta — UI/UX & Apple HIG Craft (11 Experts)
+1. **Design System Enforcer** — Preserves KUWI `#0B0B0F`, `#7C3AED`, `#C8FF2E`, `Thamanyah Sans`, and RTL-first hierarchy.
+2. **Touch Target Inspector** — Enforces `>= 44px` hit areas on layout pickers, QR presets, tone pills, and signature copy buttons.
+3. **Color Luminance Mathematician** — Implements exact WCAG 2.1 sRGB linearization contrast checker in `lib/qr-contrast.ts`.
+4. **RTL & BiDi Typographer** — Ensures `dir="ltr"` on hex inputs, Place IDs, email addresses, URLs, and HTML code blocks.
+5. **Layout Preview Designer** — Builds distinct visual geometry across `classic`, `executive`, `split_glass`, `compact_bio`, and `creator_grid`.
+6. **Human-in-the-Loop UI Designer** — Highlights `"المسودة للمراجعة والنسخ اليدوي فقط — لا يوجد نشر تلقائي"` visibly above every AI reply draft.
+7. **Email Client Safe-Preview Designer** — Renders email signature preview as clean JSX (never `dangerouslySetInnerHTML`) with Dark/Light email preview switch.
+8. **Motion & Accessibility Reviewer** — Ensures instant contrast feedback pills include both color and clear Arabic text (`ممتاز / مقبول / غير قابل للمسح`).
+9. **Wallet Transparency Designer** — Pairs Apple/Google Wallet JSON downloads with explicit certificate/JWT signing notice badge.
+10. **Mobile 360px QA Designer** — Keeps customizer grids responsive with zero horizontal overflow.
+11. **Feedback Toast Reviewer** — Surface non-blocking success/error toasts for snapshot checks, template saves, and clipboard copies.
+
+### Committee Gamma — Architecture, Next.js 16 & Supabase Engineering (11 Experts)
+1. **App Router Architect** — Keeps `'use server'` modules strictly `async function`-only (`app/actions/reviews.ts`, `app/actions/lead-followup.ts`) with pure helpers in `lib/`.
+2. **QR Engine Engineer** — Updates `lib/qr-download.ts` and `/api/qr/[slug]` to consume validated `qr_config` with safe fallback to `#0B0B0F` on `#FFFFFF`.
+3. **Allowed-Source Review Engineer** — Builds `lib/review-monitor.ts` supporting official Google Places API v1 when `GOOGLE_PLACES_API_KEY` + `place_id` exist, and clean stub/manual snapshot tracking otherwise.
+4. **AI Reply Engine Engineer** — Builds `lib/review-reply-ai.ts` with optional `GEMINI_API_KEY` REST integration and zero-dependency Egyptian Arabic / English fallback generator.
+5. **Wallet Schema Engineer** — Implements `lib/wallet-pass.ts` + `/api/wallet/[slug]` generating Apple `pass.json` (`PKBarcodeFormatQR`) and Google Wallet `GenericObject` payloads.
+6. **Email Automation Engineer** — Implements `lib/lead-followup.ts` + Resend REST API support when `RESEND_API_KEY` is configured + `queued_manual` / `mailto:` fallback.
+7. **HTML Escaping & Signature Engineer** — Implements strict HTML escaping in `lib/email-signature.ts` and table-based inline-styled signature templates.
+8. **Postgres & RLS Engineer** — Authors `supabase/migrations/20261203_phase2_designs_reviews_automation.sql` enabling RLS on all 4 new tables with owner-only policies.
+9. **Migration-Lag Resilience Engineer** — Handles Postgres/PostgREST `42703`, `42P01`, `PGRST204`, `PGRST205` across all Phase 2 server actions.
+10. **Rate-Limit & Validation Engineer** — Protects `/api/wallet/[slug]`, snapshot checks, AI reply generation, and follow-up sends with `consumeRateLimit` + URL/email validation.
+11. **Automated QA Engineer** — Writes `scripts/verify-phase2-parity.ts` validating luminance math, inverted QR rejection, review deltas, reply safety flags, wallet JSON schemas, and compliance rules.
+
+### Committee Delta — Red Team: Adversarial Security, Policy & Edge-Case Audit (11 Experts)
+1. **QR Scannability Attacker** — Submits `#7C3AED` on `#6D28D9` (low contrast ~1.2:1) and `#FFFFFF` on `#0B0B0F` (inverted dark background); rejected by `validateQrColors` (`< 4.5:1` or inverted luminance) both client-side and server-side.
+2. **Scraping & ToS Auditor** — Checks `lib/review-monitor.ts` to verify ZERO HTML scraping of Google Maps; only official `places.googleapis.com/v1` API or explicit manual/stub snapshots.
+3. **Auto-Posting & Policy Attacker** — Checks `app/actions/reviews.ts` and `lib/review-reply-ai.ts` for any outbound write call to Google/Meta review endpoints; confirmed zero auto-post paths (`autoPostSupported: false`).
+4. **Wallet Crypto Integrity Auditor** — Verifies `lib/wallet-pass.ts` never generates fake Apple `.pkpass` signatures or unsigned bogus ZIPs claiming device installability; exports structural JSON + `docs/wallet-passes.md` signing guide.
+5. **Email Header Injection Attacker** — Attempts CRLF `\r\nBcc:` inside lead names/subjects; stripped cleanly in `renderFollowupTemplate` and `buildMailtoHref`.
+6. **HTML Signature XSS Attacker** — Injects `<script>` or `" onclick="` inside `fullName`/`jobTitle`; neutralized cleanly by `escapeHtml` in `lib/email-signature.ts`.
+7. **Cross-Tenant RLS Attacker** — Tests ownership checks in `reviews.ts` and `lead-followup.ts` (`canUserManageCard` + `auth.uid() = owner_id` RLS policies).
+8. **Compliance Hard-Rule Auditor** — Scans all Phase 2 files for `GoogleIcon`, 5-star imagery, review gating, discounts, Maps ranking promises, and "works on any phone".
+9. **React 19 / Next 16 Build Auditor** — Checks for synchronous `setState` in `useEffect` and non-async exports in `'use server'` modules.
+10. **Edge Runtime Compatibility Tester** — Confirms zero Node-only native bindings that could break OpenNext / Cloudflare builds.
+11. **Git Scope & Payment Auditor** — Confirms payments logic untouched, zero physical products, `feature/competitor-parity` only, never deployed.
+
+### Committee Epsilon — Final Judge: Release Gate (11 Experts)
+1. **Chief Product Judge** — Signs off on Phase 2 items (5)–(10).
+2. **Chief Accessibility & QR Judge** — Signs off on WCAG 2.1 `>= 4.5:1` non-inverted QR enforcement.
+3. **Chief Compliance Judge** — Signs off on allowed-source-only monitor, mandatory owner reply approval, zero review gating, and zero Google logo / 5-star imagery.
+4. **Chief Security Judge** — Signs off on strict RLS on 4 new tables, CRLF/HTML sanitization, URL validation, and rate limits.
+5. **Chief Wallet Architecture Judge** — Signs off on accurate Apple & Google Wallet JSON structures and `docs/wallet-passes.md`.
+6. **Chief Growth/Automation Judge** — Signs off on editable lead follow-up automation (Resend + `mailto:` fallback) and Gmail/Outlook table signature generator.
+7. **Chief Arabic UX Judge** — Signs off on natural Egyptian Arabic tone across reviews assistant, customizer, and follow-up templates.
+8. **Chief Static-Analysis Judge** — Signs off on clean `tsc --noEmit` and `eslint`.
+9. **Chief QA Judge** — Signs off on `verify-phase2-parity.ts`, regression suites (`phase0`, `phase1`, `loyalty`), and `npm run build`.
+10. **Chief Git/PR Judge** — Signs off on small atomic commits and cloud push to `feature/competitor-parity`.
+11. **Presiding Chair** — Authorizes seamless progression from Phase 2 → Phase 3 → Phase 4 per user's blanket approval.
+
+## 9. Phase 2 Decision Matrix (D2.1–D2.7)
+
+| ID | Topic | Chosen Decision | Rejected Alternative | Delta Mitigation | Epsilon Verdict |
+|---|---|---|---|---|---|
+| **D2.1** | Multiple Card Designs | 5 distinct structural layouts (`classic`, `executive`, `split_glass`, `compact_bio`, `creator_grid`) synced across live preview & `/c/[slug]`. | Theme colors alone without structural layout choices. | Persisted safely in `social_links.design_layout`; validated enum. | **APPROVED** |
+| **D2.2** | Custom QR Contrast Check | Exact WCAG 2.1 luminance checker (`lib/qr-contrast.ts`) requiring `>= 4.5:1` AND dark-on-light polarity (`fgLum < bgLum`). | Allowing arbitrary light-on-dark or low-contrast hex pairs. | Client badge + server action rejection + safe fallback `#0B0B0F/#FFFFFF`. | **APPROVED** |
+| **D2.3** | Review Count Monitor | `lib/review-monitor.ts` using official Google Places API v1 when configured, else clean manual/stub snapshot provider + delta log. | Scraping Google Maps HTML or making Maps ranking claims. | Zero scraping; transparent `live_api` vs `manual_stub` indicator badge. | **APPROVED** |
+| **D2.4** | AI Review Reply Drafts | Bilingual (`ar-EG` / `en`) draft studio with optional Gemini REST API + deterministic template fallback; manual copy & approval only. | Auto-posting replies to external platforms. | `autoPostSupported: false`, explicit notice & `approved` status log. | **APPROVED** |
+| **D2.5** | Wallet Pass Structure | Valid Apple Wallet `pass.json` + Google Wallet `GenericClass`/`GenericObject` exports at `/api/wallet/[slug]` + `docs/wallet-passes.md`. | Fabricating unsigned `.pkpass` zips pretending to work in Apple Wallet. | Explicit `signingRequired: true` field + step-by-step signing docs. | **APPROVED** |
+| **D2.6** | Lead Follow-Up Automation | Editable templates with `{{variables}}`, delay setting, Resend API integration when present + `queued_manual` / `mailto:` fallback. | Requiring mandatory paid SMTP credentials before dashboard use. | CRLF header stripping, email validation, rate limits, owner RLS. | **APPROVED** |
+| **D2.7** | Email Signature Generator | Table-based HTML signature with inline styles, `/api/qr/[slug]?format=png` embed, rich HTML copy + source copy. | Unescaped string interpolation or `dangerouslySetInnerHTML` preview. | Strict `escapeHtml` + pure React JSX preview + 1-click clipboard HTML. | **APPROVED** |
+
