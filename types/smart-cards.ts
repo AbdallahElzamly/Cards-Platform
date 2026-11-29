@@ -91,6 +91,8 @@ export interface CardSocialLinks {
   lost_mode?: boolean;
   admin_provisioned?: boolean;
   is_free_profile?: boolean;
+  profile_label?: string;
+  is_primary?: boolean;
   visible_fields?: Record<string, boolean>;
   [key: string]: unknown;
 }
@@ -145,6 +147,8 @@ export interface BusinessCard {
   google_review_url?: string | null;
   privacy_preset?: PrivacyPreset;
   privacy_mode_active?: boolean;
+  profile_label?: string | null;
+  is_primary?: boolean;
   social_links: CardSocialLinks;
   is_active: boolean;
   created_at: string;
@@ -200,6 +204,69 @@ export interface CardAnalyticsData {
   leadsWoW: number | null;
 }
 
+export type AnalyticsDateRangeKey = '7d' | '14d' | '30d' | '90d' | 'custom';
+
+export interface AnalyticsScanRecord {
+  scanned_at: string;
+  source?: string | null;
+  device_type?: string | null;
+  city?: string | null;
+  country?: string | null;
+}
+
+export interface AnalyticsEventRecord {
+  event_type: string;
+  source?: string | null;
+  created_at: string;
+}
+
+export interface AnalyticsLeadRecord {
+  created_at: string;
+  source?: string | null;
+}
+
+export interface CityBreakdownPoint {
+  city: string;
+  count: number;
+  pct: number;
+}
+
+export interface DeviceBreakdownPoint {
+  key: 'ios' | 'android' | 'desktop' | 'other';
+  label: string;
+  count: number;
+  pct: number;
+  color: string;
+}
+
+export interface CardAnalyticsSummary {
+  views: number;
+  previousPeriodViews: number;
+  viewsDeltaPct: number | null;
+  nfcTaps: number;
+  qrScans: number;
+  directVisits: number;
+  shareVisits: number;
+  linkClicks: number;
+  linkClicksDeltaPct: number | null;
+  leadsCount: number;
+  saveContactCount: number;
+  conversionRate: number;
+  conversionDeltaPct: number | null;
+  series: DailySeriesPoint[];
+  channelTaps: ChannelTapPoint[];
+  sources: LeadSourcePoint[];
+  topCities: CityBreakdownPoint[];
+  devices: DeviceBreakdownPoint[];
+  periodLabel: string;
+}
+
+export interface RawCardAnalyticsBundle {
+  scans: AnalyticsScanRecord[];
+  events: AnalyticsEventRecord[];
+  leads: AnalyticsLeadRecord[];
+}
+
 export interface Company {
   id: string;
   name: string;
@@ -214,6 +281,7 @@ export interface CardWithDetails extends Card {
   scan_count?: number;
   leads?: CardLead[];
   analytics?: CardAnalyticsData;
+  rawAnalytics?: RawCardAnalyticsBundle;
 }
 
 export function parseSocialLinks(raw: unknown): CardSocialLinks {

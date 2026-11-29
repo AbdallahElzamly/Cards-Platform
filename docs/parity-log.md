@@ -119,3 +119,98 @@
   - `node scripts/verify-loyalty.ts`: passed all 14 assertions (exit code 0)
   - `npm run build`: passed Next.js 16.4.6 (Turbopack) compilation and route generation including `/free`, `/c/[slug]`, `/admin`, `/dashboard` (exit code 0)
   - Scope & Git Audit: `feature/competitor-parity` only, zero changes to payments logic, zero physical product features, zero deploys run, `main` untouched. Unrelated local working-tree edits (`public/images/kuwi-google-review-card.jpg`, `app/google-reviews/page.tsx`, `components/marketing/KuwiReviewCardMockup.tsx`) left untouched and excluded from all Phase 0 commits.
+
+---
+
+# KUWI Phase 1 — Core Analytics, 30s Onboarding, Offline Sharing & Multi-Profile Governance Log
+
+**Phase:** Phase 1 (Software Only — Per-Card Analytics, 30-Second Onboarding, Offline-Safe Sharing & NTAG215 Compact vCard, Multi-Profile Account Switching)  
+**Branch:** `feature/competitor-parity` (PR-only against `main`; zero deploys; zero payment/pricing changes)
+
+## 5. Phase 1 Committees (5 Committees × 11 Experts = 55 Experts)
+
+### Committee Alpha — Product Strategy & Conversion (11 Experts)
+1. **Product Lead** — Owns Phase 1 pillars (1–4) and strict stop gate prior to Phase 2.
+2. **Analytics Strategist** — Defines views, NFC taps, QR scans (`?src=nfc|qr`), link clicks, conversion rate, top cities, iOS/Android split, and period comparison.
+3. **30s Onboarding Architect** — Strips onboarding (`/start`) to Name, Shop, optional Google review link, and instant auto-confirmed creation with zero email verification.
+4. **Offline Sharing Specialist** — Guarantees NTAG215 `<= 350`-byte vCard compatibility, offline PNG/SVG QR generation, and branded loading/offline fallbacks.
+5. **Multi-Profile Persona Strategist** — Enables up to 5 profiles per account (Work, Personal, Storefront) with 1-tap switching and primary profile pinning.
+6. **Egyptian Arabic VoC Copywriter** — Keeps all Phase 1 UI in natural Egyptian colloquial Arabic (`العامية المصرية`).
+7. **CRO Specialist** — Applies `apple-hig-cro` 1-step forms and bottom-thumb CTAs.
+8. **Attribution Analyst** — Ensures QR codes embed `?src=qr` so scans accurately separate from NFC (`?src=nfc`) and direct traffic.
+9. **Brand Custodian** — Enforces `#0B0B0F` / `#13131A` / `#7C3AED` / `#C8FF2E` + `Thamanyah Sans` everywhere, including loading and offline screens.
+10. **Retention Lead** — Uses primary-profile sorting so returning users land on their active main profile immediately.
+11. **Fulfillment Liaison** — Ensures NTAG215 compact vCard stays `<= 350` UTF-8 bytes even with Arabic names.
+
+### Committee Beta — UI/UX, Apple HIG & RTL Accessibility (11 Experts)
+1. **Apple HIG Lead** — Enforces single-job screens, Clarity, Deference, and Depth across `/start`, analytics, and profile switcher.
+2. **RTL & Arabic Typography Specialist** — Enforces `dir="rtl"` with `dir="ltr"` on date, phone, email, password, and URL inputs.
+3. **Touch Ergonomics Auditor** — Enforces `>= 44×44px` controls on date filter pills, profile switcher pills, and QR download buttons.
+4. **WCAG Contrast Auditor** — Verifies contrast across `#0B0B0F`, `#13131A`, `#FFFFFF`, `#C8C8D6`, `#9A9AB0`, and `#C8FF2E`.
+5. **Chart & Data-Viz Designer** — Builds clean RTL period comparison badges, top-cities bars, and iOS/Android split indicators.
+6. **Loading & Offline State Designer** — Eliminates black-screen Suspense/offline states via `KuwiBrandedLoader` and `/offline`.
+7. **QR Visual Craft Designer** — High-contrast `#0B0B0F` on `#FFFFFF` SVG/PNG QR output with quiet zone (`margin: 3`) for instant camera scanning.
+8. **Data Entry Specialist** — Zero password prepopulation, dynamic validation, and 3-field `/start` layout.
+9. **Motion & Reduced-Transparency Auditor** — Honors `prefers-reduced-motion` and `prefers-reduced-transparency`.
+10. **Mobile 360px QA Designer** — Ensures zero horizontal overflow on 360px viewports with horizontal-scroll pill strips where needed.
+11. **Error State Copywriter** — Friendly Arabic empty states when analytics or cities have zero visits yet.
+
+### Committee Gamma — Architecture, Next.js 16 & Supabase Engineering (11 Experts)
+1. **App Router Architect** — Structures `/start`, `/offline`, `/api/qr/[slug]`, `/api/vcard/[slug]?compact=1`, and loading boundaries cleanly.
+2. **Pure Analytics Engine Engineer** — Implements `lib/card-analytics.ts` for date-window filtering (`7d`/`14d`/`30d`/`90d`/custom) and previous-period delta calculation.
+3. **UTF-8 Byte-Budget Engineer** — Implements `lib/vcard-compact.ts` iterating Unicode code points `[...str]` so Arabic characters are never split mid-sequence under 350 bytes.
+4. **Offline QR Engineer** — Uses local `qrcode` package (`lib/qr-download.ts`) for browser + server PNG/SVG rendering with zero external API reliance.
+5. **Service Worker Engineer** — Upgrades `public/sw.js` (`kuwi-static-v2`) to precache `/offline` and serve KUWI-branded HTML instead of `#000`.
+6. **Postgres & Migration Engineer** — Adds `business_cards.profile_label`, `business_cards.is_primary`, and composite `scans` indexes with `42703`/`PGRST204` graceful fallbacks.
+7. **Multi-Profile Server Action Engineer** — Implements `app/actions/profiles.ts` enforcing `MAX_PROFILES_PER_ACCOUNT = 5` and atomic cleanup on error.
+8. **Security & Rate-Limit Engineer** — Adds distributed `consumeRateLimit` to `/api/vcard/[slug]`, `/api/qr/[slug]`, and `createAdditionalProfileAction`.
+9. **Privacy & PII Engineer** — Sanitizes `city`/`country` headers and guarantees zero raw IP storage in `scans` or analytics DTOs.
+10. **Static Analysis Engineer** — Keeps `tsc --noEmit` and `eslint` clean with zero React 19 `set-state-in-effect` violations.
+11. **Automated Test Engineer** — Builds `scripts/verify-phase1-parity.ts` testing analytics math, UTF-8 byte budget, QR SVG/PNG generation, and compliance rules.
+
+### Committee Delta — Red Team: Adversarial Security, Privacy & Edge-Case Audit (11 Experts)
+1. **Raw IP Leak Hunter** — Audits `lib/record-scan.ts`, `lib/card-analytics.ts`, and migrations to ensure zero raw IPs are stored or returned.
+2. **NTAG215 Overflow Attacker** — Tests long Arabic names + long companies + URLs to verify `utf8ByteLength <= 350` never fails or corrupts multi-byte UTF-8.
+3. **Multi-Profile Abuse Attacker** — Attempts to create >5 profiles or hijack another user's `cardId` in `setPrimaryProfileAction`; blocked server-side via `owner_id === user.id` and cap check.
+4. **Public Endpoint DoS Tester** — Floods `/api/vcard/[slug]` and `/api/qr/[slug]`; mitigated via `consumeRateLimit` + strict slug regex validation.
+5. **XSS / SVG Injection Attacker** — Tests special characters inside `business_cards` fields rendered into vCard or QR; escaped cleanly via `escapeVCardText` and `URL` encoding.
+6. **Review-Gating & Google Brand Auditor** — Verifies `/start` and `QuickOnboardingClient` have zero `GoogleIcon`, zero 5-star imagery, zero review gating, and zero Maps ranking promises.
+7. **Scope & Payments Auditor** — Confirms zero pricing/payment changes and zero physical product features (stands, stickers, metal cards, bundles, shop).
+8. **Black-Screen / Offline Chaos Tester** — Tests Suspense fallback, route loading, and SW offline HTML to ensure KUWI branding always renders instead of blank `#000`.
+9. **Date-Filter Edge-Case Tester** — Tests empty ranges, custom inverted `from > to` dates, and zero-previous-period division.
+10. **Migration-Lag Chaos Tester** — Verifies `is_primary` and `profile_label` degrade cleanly to `social_links` before `20261202_phase1_analytics_and_profiles.sql` is applied.
+11. **Git & Deploy Safety Auditor** — Verifies `feature/competitor-parity` only, zero touches to `main`, zero deploys.
+
+### Committee Epsilon — Final Judge: Release Gate (11 Experts)
+1. **Chief Product Judge** — Signs off on Phase 1 pillars (1–4).
+2. **Chief Privacy Judge** — Signs off on zero raw IP storage and city/country sanitization.
+3. **Chief Security Judge** — Signs off on RLS, rate limits on public endpoints, and ownership checks.
+4. **Chief Compliance Judge** — Signs off on zero review gating, zero Google logo/5-star imagery, zero discounts, zero Maps ranking claims, zero "works on any phone".
+5. **Chief Apple HIG Judge** — Signs off on 30-second onboarding, >=44px controls, contrast, and branded loaders.
+6. **Chief Hardware-Interop Judge** — Signs off on `<= 350`-byte UTF-8 NTAG215 vCard guarantee.
+7. **Chief Offline/PWA Judge** — Signs off on offline vCard Blob fallback, local PNG/SVG QR generation, and KUWI offline HTML.
+8. **Chief Analytics Judge** — Signs off on date presets/custom range and period comparison math.
+9. **Chief QA Judge** — Signs off after `tsc`, `eslint`, `verify-phase1-parity.ts`, `verify-phase0-parity.ts`, `verify-loyalty.ts`, and `npm run build`.
+10. **Chief Git/DevOps Judge** — Signs off on small atomic commits and PR-ready branch state.
+11. **Presiding Chair** — Enforces hard stop after Phase 1 awaiting user approval.
+
+## 6. Phase 1 Decision Matrix (D1.1–D1.7)
+
+| ID | Topic | Chosen Decision | Rejected Alternative | Delta Mitigation | Epsilon Verdict |
+|---|---|---|---|---|---|
+| **D1.1** | Per-Card Analytics | Pure `computePerCardAnalytics` supporting `7d`/`14d`/`30d`/`90d`/custom dates, period-over-period delta, NFC vs QR split, link clicks, conversion rate, top 5 cities, iOS/Android split. | Fixed 7d/30d-only charts without city, device, or custom date comparison. | Sanitized `city`/`country`, zero raw IP storage, 0-division guards. | **APPROVED** |
+| **D1.2** | 30-Second Onboarding | `/start` + quick mode in `IndividualOnboardingWizard` with Name, Shop, optional Google Review link, and `email_confirm: true` (zero email verification). | Multi-screen 5-step wizard before first card creation. | Zero `GoogleIcon`, zero 5-star imagery, zero review gating, `validateSafeExternalUrl`. | **APPROVED** |
+| **D1.3** | NTAG215 Compact vCard | `buildCompactVCard` enforcing `utf8ByteLength <= 350` via code-point-safe trimming at `/api/vcard/[slug]?compact=1` + offline client Blob fallback. | Unbounded full vCard (fails NTAG215 504B/350B payload budgets with Arabic text/notes). | Code-point iteration `[...str]` prevents split UTF-8 bytes; strict `<= 350` assertion in tests. | **APPROVED** |
+| **D1.4** | Never a Black Screen | Branded `KuwiBrandedLoader`, `app/loading.tsx`, `app/c/[slug]/loading.tsx`, `app/offline/page.tsx`, and upgraded `public/sw.js` (`kuwi-static-v2`). | Blank `#0B0B0F` Suspense div and plain `#000` SW offline HTML. | Honors `prefers-reduced-motion`, high-contrast `#C8FF2E` retry button. | **APPROVED** |
+| **D1.5** | Downloadable PNG/SVG QR | Local `qrcode` library in `lib/qr-download.ts`, `ProfileQrCard.tsx`, and rate-limited `/api/qr/[slug]` encoding `?src=qr`. | External `api.qrserver.com` dependency (breaks offline and lacks SVG download). | `consumeRateLimit` on `/api/qr/[slug]`, strict slug regex, offline local generation. | **APPROVED** |
+| **D1.6** | Multi-Profile Switching | Up to 5 profiles per account via `app/actions/profiles.ts`, `ProfileSwitcherBar.tsx`, and `is_primary` sorting on `/dashboard`. | 1-card limit per individual account. | Server-side `owner_id` check + 5-profile cap + rollback cleanup + `social_links` fallback. | **APPROVED** |
+| **D1.7** | Security & Rate Limits | RLS on all tables, rate limiting on `/api/vcard/[slug]`, `/api/qr/[slug]`, and `createAdditionalProfileAction`, strict server input validation. | Unthrottled public API endpoints. | Distributed Postgres-backed `consumeRateLimit` with memory fallback. | **APPROVED** |
+
+## 7. Phase 1 Verification Log
+- **Step 1 (Governance, Migration, Pure Libs & Tests):** Pending execution.
+- **Step 2 (Per-Card Analytics):** Pending execution.
+- **Step 3 (30-Second Onboarding):** Pending execution.
+- **Step 4 (Offline Sharing, NTAG215 vCard & PNG/SVG QR):** Pending execution.
+- **Step 5 (Multi-Profile Quick Switching):** Pending execution.
+- **Step 6 (Full Suite Verification & PR Push):** Pending execution.
+
