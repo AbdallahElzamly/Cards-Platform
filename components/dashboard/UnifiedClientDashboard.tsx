@@ -32,6 +32,7 @@ import IndividualOnboardingWizard from './IndividualOnboardingWizard';
 import PerCardAnalyticsPanel from './PerCardAnalyticsPanel';
 import ProfileSwitcherBar from './ProfileSwitcherBar';
 import QrCustomizerPanel from './QrCustomizerPanel';
+import ReviewsAssistantPanel from './ReviewsAssistantPanel';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import {
@@ -48,6 +49,7 @@ import {
   PhoneIcon,
   QrCodeIcon,
   ShieldIcon,
+  SparklesIcon,
   StarIcon,
   UsersIcon,
   WhatsAppIcon,
@@ -64,7 +66,7 @@ interface UnifiedClientDashboardProps {
   canAccessLoyalty?: boolean;
 }
 
-type SectionKey = 'overview' | 'edit' | 'privacy' | 'share_qr' | 'leads' | 'companies';
+type SectionKey = 'overview' | 'edit' | 'privacy' | 'share_qr' | 'leads' | 'growth' | 'companies';
 
 const PRIVACY_FIELD_ITEMS: Array<{ key: string; label: string }> = [
   { key: 'phone', label: 'الموبايل الأساسي' },
@@ -612,6 +614,12 @@ export default function UnifiedClientDashboard({
       label: `من تواصل معي (${allCombinedLeads.length})`,
       shortLabel: 'العملاء',
       icon: <UsersIcon size={17} />,
+    },
+    {
+      id: 'growth',
+      label: 'أدوات النمو والتقييمات',
+      shortLabel: 'الأدوات',
+      icon: <SparklesIcon size={17} />,
     },
   ];
 
@@ -2034,6 +2042,17 @@ export default function UnifiedClientDashboard({
                   </div>
                 </>
               )}
+            </div>
+          )}
+
+          {/* ================= TAB 5B: GROWTH & AI ASSISTANT TOOLS ================= */}
+          {activeSection === 'growth' && selectedCard && (
+            <div className="flex flex-col gap-6">
+              <ReviewsAssistantPanel
+                key={`reviews-${selectedCard.id}`}
+                cardId={selectedCard.id}
+                initialPlaceId={selectedSocials.google_place_id || ''}
+              />
             </div>
           )}
 
