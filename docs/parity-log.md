@@ -107,9 +107,15 @@
 
 ## 4. Step-by-Step Verification Log
 
-- **Step 1 (Branch & Decision Log):** Branch `feature/competitor-parity` created from `main`; `docs/parity-log.md` committed cleanly.
-- **Step 2 (Migration, Types, Helpers & Tests):** Pending execution.
-- **Step 3 (`/free` Signup Flow & Order Modal):** Pending execution.
-- **Step 4 (KUWI Badge & Tracked Order CTA):** Pending execution.
-- **Step 5 (Admin Counters & Order Table):** Pending execution.
-- **Step 6 (Full Suite Verification & PR Push):** Pending execution.
+- **Step 1 (`9c6f617`) — Branch & Decision Log:** Created `feature/competitor-parity` from `main`; logged all 5 committees × 11 experts (55 experts total), D01–D07 decision matrix, and compliance rules in `docs/parity-log.md`.
+- **Step 2 (`41a27a7`) — Migration, Types, Helpers & Tests:** Added `supabase/migrations/20261201_free_digital_profiles_and_orders.sql`, `types/smart-cards.ts` updates, `lib/free-profile.ts`, and `scripts/verify-phase0-parity.ts`. Passed `npx tsc --noEmit`, `npx eslint`, `node scripts/verify-phase0-parity.ts`, and `node scripts/verify-loyalty.ts` (14 assertions).
+- **Step 3 (`ed871c9`) — `/free` Signup Flow & Order Modal:** Added `app/actions/free-profile.ts`, `app/free/page.tsx`, `components/free/FreeProfileSignupClient.tsx`, `components/cards/OrderCardModal.tsx`, and updated `app/actions/dashboard.ts`. Passed `npx tsc --noEmit`, `npx eslint` (0 errors, 0 warnings), and `node scripts/verify-phase0-parity.ts`.
+- **Step 4 (`cef003f`) — KUWI Badge & Tracked Order CTA:** Updated `app/c/[slug]/page.tsx`, `components/cards/SmartBusinessCardClient.tsx`, `components/dashboard/UnifiedClientDashboard.tsx`, `components/ui/SiteNavbar.tsx`, `components/ui/SiteFooter.tsx`, `app/page.tsx`, and `app/individuals/page.tsx`. Passed `npx tsc --noEmit`, `npx eslint`, and `node scripts/verify-phase0-parity.ts` across all 8 Phase 0 files.
+- **Step 5 (`6b3fc2b`) — Admin Counters & Order Table:** Updated `app/actions/admin.ts`, `app/admin/page.tsx`, and `components/admin/AdminBatchDashboard.tsx` with `freeProfilesCreated`, `cardOrderRequests`, `freeToCardConversionRate`, and order status management. Passed `npx tsc --noEmit`, `npx eslint`, and `node scripts/verify-phase0-parity.ts`.
+- **Step 6 (Final Verification & PR Push):**
+  - `npx tsc --noEmit`: passed (exit code 0)
+  - `npx eslint app components lib types scripts`: passed (exit code 0, 0 errors, 0 warnings)
+  - `node scripts/verify-phase0-parity.ts`: passed all unit assertions and 8-file compliance scan (exit code 0)
+  - `node scripts/verify-loyalty.ts`: passed all 14 assertions (exit code 0)
+  - `npm run build`: passed Next.js 16.4.6 (Turbopack) compilation and route generation including `/free`, `/c/[slug]`, `/admin`, `/dashboard` (exit code 0)
+  - Scope & Git Audit: `feature/competitor-parity` only, zero changes to payments logic, zero physical product features, zero deploys run, `main` untouched. Unrelated local working-tree edits (`public/images/kuwi-google-review-card.jpg`, `app/google-reviews/page.tsx`, `components/marketing/KuwiReviewCardMockup.tsx`) left untouched and excluded from all Phase 0 commits.
