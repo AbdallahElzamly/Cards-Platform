@@ -3,6 +3,8 @@
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { normalizeEgyptianPhone } from '@/lib/loyalty-crypto';
 import { consumeRateLimit } from '@/lib/rate-limit';
+import { computeLeadScore } from '@/lib/lead-scoring';
+import { dispatchUserWebhooks } from '@/lib/webhooks';
 
 export async function submitCardLeadAction(formData: FormData): Promise<{ success: boolean; error?: string }> {
   try {
@@ -80,7 +82,7 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
     // 5. Verify target business card exists and is active
     const { data: bc, error: bcErr } = await supabaseAdmin
       .from('business_cards')
-      .select('id')
+      .select('id, card_id, slug, full_name')
       .eq('id', businessCardId)
       .eq('is_active', true)
       .maybeSingle();
@@ -89,6 +91,14 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
       return { success: false, error: 'كارت الأعمال غير موجود أو غير نشط.' };
     }
 
+    const initialScore = computeLeadScore({
+      visitor_phone: cleanPhone,
+      visitor_email: visitorEmailRaw || null,
+      visitor_note: visitorNoteRaw || null,
+      source,
+      stage: 'new',
+    });
+
     const { error: insertErr } = await supabaseAdmin.from('card_leads').insert({
       business_card_id: businessCardId,
       visitor_name: visitorName,
@@ -96,15 +106,19 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
       visitor_email: visitorEmailRaw || null,
       visitor_note: visitorNoteRaw || null,
       source,
+      stage: 'new',
+      lead_score: initialScore,
     });
 
     if (insertErr) {
-      // Fallback if source or visitor_email columns haven't been migrated yet
+      // Fallback if source/visitor_email/CRM columns haven't been migrated yet
       if (
         insertErr.code === '42703' ||
         insertErr.code === 'PGRST204' ||
         insertErr.message?.includes('source') ||
-        insertErr.message?.includes('visitor_email')
+        insertErr.message?.includes('visitor_email') ||
+        insertErr.message?.includes('lead_score') ||
+        insertErr.message?.includes('stage')
       ) {
         const { error: fallbackErr } = await supabaseAdmin.from('card_leads').insert({
           business_card_id: businessCardId,
@@ -118,6 +132,27 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
       }
       console.error('Lead insert error details:', insertErr);
       return { success: false, error: 'تعذر حفظ البيانات حالياً. يرجى المحاولة لاحقاً.' };
+    }
+
+    if (bc.card_id) {
+      const { data: parentCard } = await supabaseAdmin
+        .from('cards')
+        .select('owner_id')
+        .eq('id', bc.card_id)
+        .maybeSingle();
+      if (parentCard?.owner_id) {
+        await dispatchUserWebhooks(parentCard.owner_id, 'lead.created', {
+          card_slug: bc.slug,
+          owner_name: bc.full_name,
+          visitor_name: visitorName,
+          visitor_phone: cleanPhone,
+          visitor_email: visitorEmailRaw || null,
+          visitor_note: visitorNoteRaw || null,
+          source,
+          lead_score: initialScore,
+          stage: 'new',
+        });
+      }
     }
 
     return { success: true };

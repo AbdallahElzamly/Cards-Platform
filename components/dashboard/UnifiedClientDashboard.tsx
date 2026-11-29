@@ -36,6 +36,8 @@ import ReviewsAssistantPanel from './ReviewsAssistantPanel';
 import LeadFollowupPanel from './LeadFollowupPanel';
 import EmailSignatureGenerator from './EmailSignatureGenerator';
 import TeamWorkspacePanel from './TeamWorkspacePanel';
+import LeadsCrmPanel from './LeadsCrmPanel';
+import IntegrationsApiPanel from './IntegrationsApiPanel';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import {
@@ -49,14 +51,12 @@ import {
   EditIcon,
   EyeIcon,
   HomeIcon,
-  PhoneIcon,
   QrCodeIcon,
   ShieldIcon,
   SparklesIcon,
   StarIcon,
   UsersIcon,
   WalletIcon,
-  WhatsAppIcon,
 } from '@/components/ui/Icons';
 
 interface UnifiedClientDashboardProps {
@@ -550,28 +550,6 @@ export default function UnifiedClientDashboard({
       ownerName: c.business_card?.full_name || c.code,
     }))
   );
-
-  const handleExportLeads = () => {
-    const headers = ['card_code', 'card_owner', 'visitor_name', 'visitor_phone', 'visitor_note', 'created_at'];
-    const rows = allCombinedLeads.map((l) => [
-      l.cardCode,
-      l.ownerName,
-      l.visitor_name,
-      l.visitor_phone,
-      l.visitor_note || '',
-      l.created_at,
-    ]);
-    const csvContent =
-      '\uFEFF' + [headers.join(','), ...rows.map((r) => r.map((v) => `"${v}"`).join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'kuwi-contacts.csv';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
 
   const totalScans = allManageableCards.reduce((acc, c) => acc + (c.scan_count || 0), 0);
   const selectedCompany = companies.find((c) => c.id === selectedCompanyId) || companies[0] || null;
@@ -1959,147 +1937,10 @@ export default function UnifiedClientDashboard({
                   leads={selectedCard.leads || []}
                 />
               )}
-              <div className="kuwi-glass p-5 sm:p-7 rounded-3xl flex flex-col gap-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-lg font-black text-white mb-1">
-                    الأشخاص اللي شاركوا أرقامهم معاك ({allCombinedLeads.length})
-                  </h2>
-                  <p className="text-xs text-[#C8C8D6]">
-                    أي زائر ساب اسمه ورقمه من بطاقتك هيظهر هنا فوراً.
-                  </p>
-                </div>
-                {allCombinedLeads.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleExportLeads}
-                    className="min-h-[44px] px-4 py-2 kuwi-cta-lime rounded-xl text-xs cursor-pointer"
-                  >
-                    تنزيل ملف Excel (CSV)
-                  </button>
-                )}
-              </div>
-
-              {allCombinedLeads.length === 0 ? (
-                <div className="p-6 sm:p-8 rounded-2xl bg-white/[0.03] border border-dashed border-white/15 text-center flex flex-col items-center gap-3">
-                  <p className="text-sm font-black text-white">لسه مفيش عملاء سابوا أرقامهم</p>
-                  <p className="text-xs text-[#C8C8D6] max-w-md leading-relaxed">
-                    لما عميل يضغط «سيب رقمك» على بطاقتك، هتلاقي رقمه هنا مع أزرار واتساب واتصال وتصدير Excel.
-                  </p>
-                  {selectedCard?.business_card?.slug && (
-                    <a
-                      href={`/c/${selectedCard.business_card.slug}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[44px] px-4 py-2 kuwi-cta-violet rounded-xl text-xs inline-flex items-center gap-1.5"
-                    >
-                      <span>افتح بطاقتك وجربها بنفسك ↗</span>
-                    </a>
-                  )}
-                </div>
-              ) : (
-                <>
-                  {/* Mobile Stacked Lead Cards */}
-                  <div className="md:hidden flex flex-col gap-3">
-                    {allCombinedLeads.map((lead) => {
-                      const cleanWa = lead.visitor_phone.replace(/\D/g, '').replace(/^0/, '20');
-                      return (
-                        <div
-                          key={lead.id}
-                          className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-col gap-3"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="text-sm font-black text-white truncate">
-                                {lead.visitor_name}
-                              </div>
-                              <div className="text-xs font-mono text-[#C8FF2E] mt-0.5" dir="ltr">
-                                {lead.visitor_phone}
-                              </div>
-                            </div>
-                          </div>
-                          {lead.visitor_note && (
-                            <p className="text-xs text-[#C8C8D6] leading-relaxed">
-                              {lead.visitor_note}
-                            </p>
-                          )}
-                          <div className="grid grid-cols-2 gap-2">
-                            <a
-                              href={`https://wa.me/${cleanWa}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="min-h-[44px] px-3 py-2 bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                            >
-                              <WhatsAppIcon size={14} />
-                              <span>واتساب</span>
-                            </a>
-                            <a
-                              href={`tel:${lead.visitor_phone}`}
-                              className="min-h-[44px] px-3 py-2 bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5"
-                            >
-                              <PhoneIcon size={14} />
-                              <span>اتصال</span>
-                            </a>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Desktop Leads Table */}
-                  <div className="hidden md:block overflow-x-auto">
-                    <table className="w-full text-right text-xs">
-                      <thead>
-                        <tr className="border-b border-white/10 text-[#9A9AB0]">
-                          <th className="pb-3 pr-2">الاسم</th>
-                          <th className="pb-3 px-2">الموبايل</th>
-                          <th className="pb-3 px-2">ملاحظة</th>
-                          <th className="pb-3 pl-2 text-left">تواصل فوري</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-white/10">
-                        {allCombinedLeads.map((lead) => {
-                          const cleanWa = lead.visitor_phone.replace(/\D/g, '').replace(/^0/, '20');
-                          return (
-                            <tr key={lead.id}>
-                              <td className="py-3.5 pr-2 font-bold text-white">
-                                {lead.visitor_name}
-                              </td>
-                              <td className="py-3.5 px-2 font-mono text-[#C8C8D6]" dir="ltr">
-                                {lead.visitor_phone}
-                              </td>
-                              <td className="py-3.5 px-2 text-[#9A9AB0]">
-                                {lead.visitor_note || '—'}
-                              </td>
-                              <td className="py-3.5 pl-2 text-left">
-                                <div className="inline-flex items-center gap-1.5">
-                                  <a
-                                    href={`https://wa.me/${cleanWa}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="min-h-[40px] px-3 py-1.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 rounded-lg font-bold inline-flex items-center gap-1"
-                                  >
-                                    <WhatsAppIcon size={13} />
-                                    <span>واتساب</span>
-                                  </a>
-                                  <a
-                                    href={`tel:${lead.visitor_phone}`}
-                                    className="min-h-[40px] px-3 py-1.5 bg-white/5 text-white border border-white/10 rounded-lg font-bold inline-flex items-center gap-1"
-                                  >
-                                    <PhoneIcon size={13} />
-                                    <span>اتصال</span>
-                                  </a>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-              </div>
+              <LeadsCrmPanel
+                leads={allCombinedLeads}
+                cardSlug={selectedCard?.business_card?.slug}
+              />
             </div>
           )}
 
@@ -2111,6 +1952,7 @@ export default function UnifiedClientDashboard({
                 cardId={selectedCard.id}
                 initialPlaceId={selectedSocials.google_place_id || ''}
               />
+              <IntegrationsApiPanel />
             </div>
           )}
 
