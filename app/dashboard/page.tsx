@@ -317,7 +317,9 @@ export default async function UnifiedDashboardPage({
       .eq('owner_id', user.id)
       .order('created_at', { ascending: false });
 
-    personalCards = await enrichCardsList((personalRawCards || []) as Card[]);
+    personalCards = await enrichCardsList(
+      ((personalRawCards || []) as Card[]).filter((c) => !c.deleted_at)
+    );
 
     let companiesQuery = supabaseAdmin
       .from('companies')
@@ -342,7 +344,9 @@ export default async function UnifiedDashboardPage({
         .in('batch_name', companyBatchNames)
         .order('created_at', { ascending: false });
 
-      fleetCards = await enrichCardsList((fleetRaw || []) as Card[]);
+      fleetCards = await enrichCardsList(
+        ((fleetRaw || []) as Card[]).filter((c) => !c.deleted_at)
+      );
     }
 
     if (canAccessLoyalty) {
