@@ -150,6 +150,24 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
     Boolean(cardSocials.lost_mode) ||
     sp.lost === 'true';
 
+  let publishedArticles: Array<{ slug: string; title: string; excerpt: string }> = [];
+  if (card.card_id) {
+    try {
+      const { data: artRows, error: artErr } = await supabaseAdmin
+        .from('blog_posts')
+        .select('slug, title, excerpt')
+        .eq('card_id', card.card_id)
+        .eq('status', 'published')
+        .order('published_at', { ascending: false })
+        .limit(3);
+      if (!artErr && artRows) {
+        publishedArticles = artRows as Array<{ slug: string; title: string; excerpt: string }>;
+      }
+    } catch {
+      // Graceful fallback before migration
+    }
+  }
+
   return (
     <SmartBusinessCardClient
       card={card as BusinessCard}
@@ -159,6 +177,7 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
       isLost={isLost}
       isActivatedJustNow={sp.activated === '1'}
       leadSource={source}
+      publishedArticles={publishedArticles}
     />
   );
 }

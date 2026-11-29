@@ -59,6 +59,7 @@ interface SmartBusinessCardClientProps {
   isLost?: boolean;
   isActivatedJustNow?: boolean;
   leadSource?: string;
+  publishedArticles?: Array<{ slug: string; title: string; excerpt: string }>;
 }
 
 interface BeforeInstallPromptEvent extends Event {
@@ -212,6 +213,7 @@ function SmartBusinessCardInner({
   isLost: isLostProp = false,
   isActivatedJustNow = false,
   leadSource = 'direct',
+  publishedArticles = [],
 }: SmartBusinessCardClientProps) {
   const searchParams = useSearchParams();
   const isLost = Boolean(isLostProp) || searchParams.get('lost') === 'true';
@@ -1079,6 +1081,32 @@ function SmartBusinessCardInner({
                   </span>
                 </button>
               )}
+            </div>
+          </section>
+        )}
+
+        {/* Owner-Approved Published Profile Articles */}
+        {publishedArticles.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h2 className={`text-xs font-bold ${palette.textMuted} px-1`}>
+              مقالات ونصائح من {card.company || card.full_name}
+            </h2>
+            <div className="flex flex-col gap-2">
+              {publishedArticles.map((art) => (
+                <Link
+                  key={art.slug}
+                  href={`/blog/${encodeURIComponent(art.slug)}`}
+                  className={`min-h-[52px] px-4 py-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between gap-2 transition active:scale-[0.98]`}
+                >
+                  <div className="min-w-0 text-right">
+                    <div className="text-xs font-black truncate">{art.title}</div>
+                    <div className={`text-[11px] ${palette.textMuted} line-clamp-1`}>
+                      {art.excerpt}
+                    </div>
+                  </div>
+                  <ArrowUpLeftIcon size={15} className="text-[#C8FF2E] shrink-0" />
+                </Link>
+              ))}
             </div>
           </section>
         )}

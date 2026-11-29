@@ -42,6 +42,7 @@ import BusinessCardOcrScanner from './BusinessCardOcrScanner';
 import AchievementsStrip from './AchievementsStrip';
 import PwaInstallBanner from './PwaInstallBanner';
 import MultiPlatformReviewsPanel from './MultiPlatformReviewsPanel';
+import AiArticleStudioPanel from './AiArticleStudioPanel';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import {
@@ -1975,6 +1976,15 @@ export default function UnifiedClientDashboard({
                 key={`reviews-${selectedCard.id}`}
                 cardId={selectedCard.id}
                 initialPlaceId={selectedSocials.google_place_id || ''}
+              />
+              <AiArticleStudioPanel
+                key={`articles-${selectedCard.id}`}
+                cardId={selectedCard.id}
+                defaultShopName={
+                  selectedCard.business_card?.company ||
+                  selectedCard.business_card?.full_name ||
+                  'نشاطنا'
+                }
               />
               <IntegrationsApiPanel />
             </div>
