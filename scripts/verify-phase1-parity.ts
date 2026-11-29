@@ -24,8 +24,14 @@ function loadTsModule<T>(relPath: string): T {
 
   const modExports: Record<string, unknown> = {};
   const mod = { exports: modExports };
-  const customRequire = (id: string) => {
+  const customRequire = (id: string): unknown => {
     if (id.startsWith('@/types/')) return {};
+    if (id.startsWith('@/lib/')) {
+      const targetRel = id.replace(/^@\//, '') + '.ts';
+      if (fs.existsSync(path.resolve(process.cwd(), targetRel))) {
+        return loadTsModule(targetRel);
+      }
+    }
     return nodeRequire(id);
   };
 

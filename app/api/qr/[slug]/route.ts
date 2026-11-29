@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { appendQrSourceParam, generateQrSvg } from '@/lib/qr-download';
+import { sanitizeQrCustomConfig } from '@/lib/qr-contrast';
+import { parseSocialLinks } from '@/types/smart-cards';
 
 export async function GET(
   request: NextRequest,
@@ -27,13 +29,16 @@ export async function GET(
 
   const { data: card } = await supabaseAdmin
     .from('business_cards')
-    .select('slug, is_active')
+    .select('slug, is_active, social_links')
     .eq('slug', slug)
     .maybeSingle();
 
   if (!card || !card.is_active) {
     return NextResponse.json({ error: 'Profile not found' }, { status: 404 });
   }
+
+  const socials = parseSocialLinks(card.social_links);
+  const qrConfig = sanitizeQrCustomConfig(socials.qr_config);
 
   const origin = process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin || 'https://kuwi.eg';
   const targetUrl = appendQrSourceParam(`${origin}/c/${encodeURIComponent(card.slug)}`);
@@ -43,10 +48,10 @@ export async function GET(
     const buffer = await QRCode.toBuffer(targetUrl, {
       width: 1024,
       errorCorrectionLevel: 'M',
-      margin: 3,
+      margin: qrConfig.margin ?? 3,
       color: {
-        dark: '#0B0B0F',
-        light: '#FFFFFF',
+        dark: qrConfig.fgColor,
+        light: qrConfig.bgColor,
       },
     });
     return new NextResponse(new Uint8Array(buffer), {
@@ -58,7 +63,7 @@ export async function GET(
     });
   }
 
-  const svg = await generateQrSvg(targetUrl);
+  const svg = await generateQrSvg(targetUrl, qrConfig);
   return new NextResponse(svg, {
     headers: {
       'Content-Type': 'image/svg+xml; charset=utf-8',

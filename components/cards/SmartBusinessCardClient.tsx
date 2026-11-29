@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   BusinessCard,
+  CardDesignLayout,
   CardSurfaceTheme,
   PRIVACY_PRESET_FIELDS,
   PrivacyPreset,
@@ -217,6 +218,11 @@ function SmartBusinessCardInner({
       ? socials.surface_theme
       : 'obsidian';
   const palette = THEME_PALETTES[themeKey];
+  const designLayout: CardDesignLayout = socials.design_layout || 'classic';
+  const isExecutiveLayout = designLayout === 'executive';
+  const isSplitGlassLayout = designLayout === 'split_glass';
+  const isCompactBioLayout = designLayout === 'compact_bio';
+  const isCreatorGridLayout = designLayout === 'creator_grid';
 
   // Instant live privacy state for owner bar
   const [visibleFields, setVisibleFields] = useState<Record<string, boolean>>({
@@ -702,8 +708,11 @@ function SmartBusinessCardInner({
 
       {/* Main Card */}
       <main
-        className={`w-full max-w-[430px] ${palette.cardBg} border ${palette.cardBorder} rounded-3xl p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 shadow-2xl`}
+        className={`w-full max-w-[430px] overflow-hidden ${palette.cardBg} border ${palette.cardBorder} rounded-3xl p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 shadow-2xl`}
       >
+        {isSplitGlassLayout && (
+          <div className="h-3 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 bg-gradient-to-l from-[#7C3AED] via-[#A78BFA] to-[#C8FF2E]" />
+        )}
         {isLost && (
           <div
             role="alert"
@@ -793,9 +802,17 @@ function SmartBusinessCardInner({
         </div>
 
         {/* Executive Identity Header */}
-        <section className="flex flex-col items-center text-center">
+        <section
+          className={
+            isExecutiveLayout
+              ? 'flex items-center gap-4 text-right'
+              : 'flex flex-col items-center text-center'
+          }
+        >
           <div
-            className={`w-24 h-24 rounded-full border ${palette.cardBorder} ${palette.tileBg} overflow-hidden flex items-center justify-center text-2xl font-black ${palette.textPrimary} mb-4`}
+            className={`${
+              isExecutiveLayout ? 'w-20 h-20 text-xl shrink-0' : 'w-24 h-24 text-2xl mb-4'
+            } rounded-full border ${palette.cardBorder} ${palette.tileBg} overflow-hidden flex items-center justify-center font-black ${palette.textPrimary}`}
           >
             {card.avatar_url && !imageError ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -810,27 +827,29 @@ function SmartBusinessCardInner({
             )}
           </div>
 
-          <h1
-            className={`text-2xl font-black ${palette.textPrimary} tracking-tight`}
-            style={{ textWrap: 'balance' }}
-          >
-            {card.full_name}
-          </h1>
-
-          {(card.job_title || card.company) && (
-            <p className={`text-sm font-medium ${palette.textMuted} mt-1`}>
-              {[card.job_title, card.company].filter(Boolean).join(' • ')}
-            </p>
-          )}
-
-          {card.bio && isFieldVisible('bio') && (
-            <p
-              className={`text-sm ${palette.textSecondary} mt-4 leading-relaxed max-w-[34ch]`}
-              style={{ textWrap: 'pretty' }}
+          <div className="min-w-0 flex-1">
+            <h1
+              className={`text-2xl font-black ${palette.textPrimary} tracking-tight`}
+              style={{ textWrap: 'balance' }}
             >
-              {card.bio}
-            </p>
-          )}
+              {card.full_name}
+            </h1>
+
+            {(card.job_title || card.company) && (
+              <p className={`text-sm font-medium ${palette.textMuted} mt-1`}>
+                {[card.job_title, card.company].filter(Boolean).join(' • ')}
+              </p>
+            )}
+
+            {card.bio && isFieldVisible('bio') && !isCompactBioLayout && (
+              <p
+                className={`text-sm ${palette.textSecondary} mt-3 leading-relaxed max-w-[34ch]`}
+                style={{ textWrap: 'pretty' }}
+              >
+                {card.bio}
+              </p>
+            )}
+          </div>
         </section>
 
         {/* Primary Conversion Action: Save Contact (.vcf) */}
@@ -938,7 +957,7 @@ function SmartBusinessCardInner({
             <h2 className={`text-xs font-bold ${palette.textMuted} px-1`}>
               الحسابات والروابط الرسمية
             </h2>
-            <div className="flex flex-col gap-2">
+            <div className={isCreatorGridLayout ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2'}>
               {socialItems.map((item) => (
                 <a
                   key={item.key}
@@ -946,16 +965,18 @@ function SmartBusinessCardInner({
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => trackChannelEvent(item.eventType)}
-                  className={`min-h-[52px] px-4 py-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition active:scale-[0.98]`}
+                  className={`min-h-[52px] ${isCreatorGridLayout ? 'px-3 py-2.5' : 'px-4 py-3'} rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition active:scale-[0.98]`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span className={palette.textSecondary}>{item.icon}</span>
-                    <div className="flex flex-col text-right">
-                      <span className="text-sm font-bold">{item.label}</span>
-                      <span className={`text-xs ${palette.textMuted}`}>{item.sub}</span>
+                    <div className="flex flex-col text-right min-w-0">
+                      <span className="text-sm font-bold truncate">{item.label}</span>
+                      {!isCreatorGridLayout && (
+                        <span className={`text-xs ${palette.textMuted}`}>{item.sub}</span>
+                      )}
                     </div>
                   </div>
-                  <ArrowUpLeftIcon size={16} className={palette.textMuted} />
+                  <ArrowUpLeftIcon size={16} className={`${palette.textMuted} shrink-0`} />
                 </a>
               ))}
             </div>
@@ -1224,7 +1245,12 @@ function SmartBusinessCardInner({
             </div>
 
             <div className="mb-4">
-              <ProfileQrCard url={profileUrl} filenameSlug={card.slug} size={220} />
+              <ProfileQrCard
+                url={profileUrl}
+                filenameSlug={card.slug}
+                size={220}
+                qrConfig={socials.qr_config}
+              />
             </div>
 
             <p className="text-sm font-black text-white mb-1">{card.full_name}</p>

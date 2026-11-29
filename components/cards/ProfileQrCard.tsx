@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { QrCustomConfig } from '@/types/smart-cards';
+import { sanitizeQrCustomConfig, validateQrColors } from '@/lib/qr-contrast';
 import {
   appendQrSourceParam,
   generateQrPngDataUrl,
@@ -12,22 +14,26 @@ interface ProfileQrCardProps {
   url: string;
   filenameSlug: string;
   size?: number;
+  qrConfig?: Partial<QrCustomConfig> | null;
 }
 
 export default function ProfileQrCard({
   url,
   filenameSlug,
   size = 210,
+  qrConfig,
 }: ProfileQrCardProps) {
   const [pngPreviewUrl, setPngPreviewUrl] = useState<string>('');
   const [downloading, setDownloading] = useState<'png' | 'svg' | null>(null);
 
   const trackedUrl = appendQrSourceParam(url);
+  const safeConfig = useMemo(() => sanitizeQrCustomConfig(qrConfig), [qrConfig]);
+  const contrastCheck = validateQrColors(safeConfig.fgColor, safeConfig.bgColor);
 
   useEffect(() => {
     let cancelled = false;
     if (!trackedUrl) return;
-    generateQrPngDataUrl(trackedUrl, 512)
+    generateQrPngDataUrl(trackedUrl, 512, safeConfig)
       .then((dataUrl) => {
         if (!cancelled) setPngPreviewUrl(dataUrl);
       })
@@ -37,7 +43,7 @@ export default function ProfileQrCard({
     return () => {
       cancelled = true;
     };
-  }, [trackedUrl]);
+  }, [trackedUrl, safeConfig]);
 
   const safeSlug = (filenameSlug || 'kuwi-card').replace(/[^a-z0-9-_]/gi, '-');
 
@@ -45,7 +51,7 @@ export default function ProfileQrCard({
     if (!trackedUrl) return;
     setDownloading('png');
     try {
-      const dataUrl = await generateQrPngDataUrl(trackedUrl, 1024);
+      const dataUrl = await generateQrPngDataUrl(trackedUrl, 1024, safeConfig);
       const link = document.createElement('a');
       link.href = dataUrl;
       link.download = `kuwi-${safeSlug}-qr.png`;
@@ -61,7 +67,7 @@ export default function ProfileQrCard({
     if (!trackedUrl) return;
     setDownloading('svg');
     try {
-      const svg = await generateQrSvg(trackedUrl);
+      const svg = await generateQrSvg(trackedUrl, safeConfig);
       const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
       const blobUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -78,7 +84,10 @@ export default function ProfileQrCard({
 
   return (
     <div className="flex flex-col items-center gap-3 w-full">
-      <div className="p-3 bg-white rounded-2xl inline-flex items-center justify-center shadow-lg">
+      <div
+        className="p-3 rounded-2xl inline-flex flex-col items-center justify-center shadow-lg border border-black/10"
+        style={{ backgroundColor: safeConfig.bgColor }}
+      >
         {pngPreviewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
@@ -96,6 +105,18 @@ export default function ProfileQrCard({
             جاري تجهيز QR...
           </div>
         )}
+        {safeConfig.frameLabel ? (
+          <span
+            className="mt-1.5 text-[11px] font-black tracking-tight"
+            style={{ color: safeConfig.fgColor }}
+          >
+            {safeConfig.frameLabel}
+          </span>
+        ) : null}
+      </div>
+
+      <div className="text-[11px] font-bold text-[#C8C8D6]" aria-live="polite">
+        تباين المسح: <span className="font-mono text-[#C8FF2E]">{contrastCheck.contrastRatio}:1</span>
       </div>
 
       <div className="grid grid-cols-2 gap-2 w-full">

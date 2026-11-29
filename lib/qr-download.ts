@@ -1,4 +1,6 @@
 import QRCode from 'qrcode';
+import { QrCustomConfig } from '@/types/smart-cards';
+import { sanitizeQrCustomConfig } from '@/lib/qr-contrast';
 
 export function appendQrSourceParam(rawUrl: string): string {
   const trimmed = (rawUrl || '').trim();
@@ -15,28 +17,37 @@ export function appendQrSourceParam(rawUrl: string): string {
   }
 }
 
-export async function generateQrSvg(rawUrl: string): Promise<string> {
+export async function generateQrSvg(
+  rawUrl: string,
+  config?: Partial<QrCustomConfig> | null
+): Promise<string> {
   const targetUrl = appendQrSourceParam(rawUrl);
+  const safe = sanitizeQrCustomConfig(config);
   return await QRCode.toString(targetUrl, {
     type: 'svg',
     errorCorrectionLevel: 'M',
-    margin: 3,
+    margin: safe.margin ?? 3,
     color: {
-      dark: '#0B0B0F',
-      light: '#FFFFFF',
+      dark: safe.fgColor,
+      light: safe.bgColor,
     },
   });
 }
 
-export async function generateQrPngDataUrl(rawUrl: string, width = 1024): Promise<string> {
+export async function generateQrPngDataUrl(
+  rawUrl: string,
+  width = 1024,
+  config?: Partial<QrCustomConfig> | null
+): Promise<string> {
   const targetUrl = appendQrSourceParam(rawUrl);
+  const safe = sanitizeQrCustomConfig(config);
   return await QRCode.toDataURL(targetUrl, {
     width,
     errorCorrectionLevel: 'M',
-    margin: 3,
+    margin: safe.margin ?? 3,
     color: {
-      dark: '#0B0B0F',
-      light: '#FFFFFF',
+      dark: safe.fgColor,
+      light: safe.bgColor,
     },
   });
 }

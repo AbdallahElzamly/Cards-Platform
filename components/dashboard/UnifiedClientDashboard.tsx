@@ -4,12 +4,14 @@ import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
+  CardDesignLayout,
   CardStatus,
   CardSurfaceTheme,
   CardWithDetails,
   Company,
   PRIVACY_PRESET_FIELDS,
   PrivacyPreset,
+  QrCustomConfig,
   parseSocialLinks,
 } from '@/types/smart-cards';
 import {
@@ -25,12 +27,13 @@ import { merchantSignOutAction } from '@/app/actions/auth';
 import { compressAvatarImage } from '@/lib/image-compress';
 import { isFreeDigitalProfile } from '@/lib/free-profile';
 import { buildCompactVCard } from '@/lib/vcard-compact';
+import { CARD_DESIGN_LAYOUTS } from '@/lib/qr-contrast';
 import IndividualOnboardingWizard from './IndividualOnboardingWizard';
 import PerCardAnalyticsPanel from './PerCardAnalyticsPanel';
 import ProfileSwitcherBar from './ProfileSwitcherBar';
+import QrCustomizerPanel from './QrCustomizerPanel';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
-import ProfileQrCard from '@/components/cards/ProfileQrCard';
 import {
   ArrowUpLeftIcon,
   BuildingIcon,
@@ -150,6 +153,12 @@ export default function UnifiedClientDashboard({
   const [surfaceTheme, setSurfaceTheme] = useState<CardSurfaceTheme>(
     selectedSocials.surface_theme || 'obsidian'
   );
+  const [designLayout, setDesignLayout] = useState<CardDesignLayout>(
+    selectedSocials.design_layout || 'classic'
+  );
+  const [qrConfig, setQrConfig] = useState<QrCustomConfig | null>(
+    selectedSocials.qr_config || null
+  );
 
   // Instant Privacy state
   const [privacyPreset, setPrivacyPreset] = useState<PrivacyPreset>(
@@ -223,6 +232,8 @@ export default function UnifiedClientDashboard({
     setTapOpensGoogleReview(Boolean(soc.tap_opens_google_review));
     setAvatarUrl(found?.business_card?.avatar_url || '');
     setSurfaceTheme(soc.surface_theme || 'obsidian');
+    setDesignLayout(soc.design_layout || 'classic');
+    setQrConfig(soc.qr_config || null);
     setPrivacyPreset(soc.privacy_preset || 'full');
     setPrivacyModeActive(Boolean(soc.privacy_mode_active));
     setVisibleFields({
@@ -385,10 +396,13 @@ export default function UnifiedClientDashboard({
     formData.set('tap_opens_google_review', tapOpensGoogleReview ? 'true' : 'false');
     formData.set('avatar_url', avatarUrl);
     formData.set('surface_theme', surfaceTheme);
+    formData.set('design_layout', designLayout);
     formData.set(
       'social_links_json',
       JSON.stringify({
         surface_theme: surfaceTheme,
+        design_layout: designLayout,
+        qr_config: qrConfig || undefined,
         visible_fields: visibleFields,
         privacy_preset: privacyPreset,
         privacy_mode_active: privacyModeActive,
@@ -954,6 +968,7 @@ export default function UnifiedClientDashboard({
                     whatsapp={whatsapp}
                     avatarUrl={avatarUrl}
                     theme={surfaceTheme}
+                    designLayout={designLayout}
                     linkedin={linkedin}
                     instagram={instagram}
                     facebook={facebook}
@@ -1093,6 +1108,35 @@ export default function UnifiedClientDashboard({
                                 <span className="text-[11px] font-bold text-white truncate block">
                                   {preset.label}
                                 </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Design Layout Picker */}
+                      <div>
+                        <label className="block text-xs font-bold text-[#C8C8D6] mb-2">
+                          تخطيط وترتيب البطاقة (5 تصميمات)
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                          {CARD_DESIGN_LAYOUTS.map((layout) => {
+                            const active = designLayout === layout.id;
+                            return (
+                              <button
+                                key={layout.id}
+                                type="button"
+                                onClick={() => setDesignLayout(layout.id)}
+                                className={`min-h-[54px] p-3 rounded-2xl border text-right transition cursor-pointer ${
+                                  active
+                                    ? 'border-[#C8FF2E] bg-[#7C3AED]/20 text-white'
+                                    : 'border-white/12 bg-white/[0.03] text-[#C8C8D6] hover:border-white/30'
+                                }`}
+                              >
+                                <div className="text-xs font-black">{layout.label}</div>
+                                <div className="text-[11px] text-[#9A9AB0] mt-0.5 leading-snug">
+                                  {layout.description}
+                                </div>
                               </button>
                             );
                           })}
@@ -1483,6 +1527,7 @@ export default function UnifiedClientDashboard({
                       whatsapp={whatsapp}
                       avatarUrl={avatarUrl}
                       theme={surfaceTheme}
+                      designLayout={designLayout}
                       linkedin={linkedin}
                       instagram={instagram}
                       facebook={facebook}
@@ -1742,20 +1787,28 @@ export default function UnifiedClientDashboard({
 
           {/* ================= TAB 4: QR CODE & VCARD (NFC LINKING STRICTLY ADMIN-ONLY) ================= */}
           {activeSection === 'share_qr' && selectedCard && (
-            <div className={`grid grid-cols-1 ${isSuperAdmin ? 'md:grid-cols-2' : ''} gap-6`}>
-              <div className="kuwi-glass p-6 sm:p-8 rounded-3xl flex flex-col items-center text-center gap-4 max-w-lg mx-auto w-full">
-                <h2 className="text-lg font-black text-white">رمز الـ QR الخاص ببطاقتك</h2>
-                <p className="text-xs text-[#C8C8D6]">
-                  اعرض الرمز أو حمّله بصيغة PNG أو SVG للطباعة والمشاركة — شغال حتى بدون إنترنت.
-                </p>
+            <div className="flex flex-col gap-6">
+              <QrCustomizerPanel
+                key={`qr-${selectedCard.id}`}
+                cardId={selectedCard.id}
+                cardPublicUrl={cardPublicUrl}
+                filenameSlug={selectedCard.business_card?.slug || selectedCard.code}
+                initialConfig={qrConfig}
+                onSaved={(saved) => {
+                  setQrConfig(saved);
+                  setSuccessMsg('تم تحديث ألوان رمز الـ QR بنجاح.');
+                  router.refresh();
+                }}
+              />
 
-                <ProfileQrCard
-                  url={cardPublicUrl}
-                  filenameSlug={selectedCard.business_card?.slug || selectedCard.code}
-                  size={210}
-                />
+              <div className={`grid grid-cols-1 ${isSuperAdmin ? 'md:grid-cols-2' : ''} gap-6`}>
+                <div className="kuwi-glass p-6 sm:p-8 rounded-3xl flex flex-col items-center text-center gap-4 max-w-lg mx-auto w-full">
+                  <h2 className="text-lg font-black text-white">المشاركة وملفات الاتصال (vCard)</h2>
+                  <p className="text-xs text-[#C8C8D6]">
+                    انسخ رابط البطاقة أو حمّل ملف جهة الاتصال المضغوط لشرائح NFC والعمل بدون نت.
+                  </p>
 
-                <div className="w-full flex flex-col gap-2.5 pt-2">
+                  <div className="w-full flex flex-col gap-2.5 pt-2">
                   <button
                     type="button"
                     onClick={() => copyText(cardPublicUrl, 'qr_copy')}
@@ -1835,6 +1888,7 @@ export default function UnifiedClientDashboard({
                   </form>
                 </div>
               )}
+              </div>
             </div>
           )}
 

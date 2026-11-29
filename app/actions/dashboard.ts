@@ -6,10 +6,17 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
 import { validateSafeExternalUrl } from '@/lib/url-safety';
 import {
+  isValidCardDesignLayout,
+  sanitizeQrCustomConfig,
+  validateQrColors,
+} from '@/lib/qr-contrast';
+import {
+  CardDesignLayout,
   CardSocialLinks,
   CardStatus,
   CardSurfaceTheme,
   PrivacyPreset,
+  QrCustomConfig,
   parseSocialLinks,
 } from '@/types/smart-cards';
 
@@ -600,6 +607,12 @@ export async function updateBusinessCardAction(
         : prevSocials.profile_label,
       visible_fields: parsedClientSocials.visible_fields ?? prevSocials.visible_fields,
       surface_theme: parsedClientSocials.surface_theme ?? prevSocials.surface_theme,
+      design_layout: isValidCardDesignLayout(parsedClientSocials.design_layout)
+        ? parsedClientSocials.design_layout
+        : prevSocials.design_layout,
+      qr_config: parsedClientSocials.qr_config
+        ? sanitizeQrCustomConfig(parsedClientSocials.qr_config)
+        : prevSocials.qr_config,
       privacy_preset: parsedClientSocials.privacy_preset ?? prevSocials.privacy_preset,
       privacy_mode_active:
         parsedClientSocials.privacy_mode_active ?? prevSocials.privacy_mode_active,
@@ -626,6 +639,7 @@ export async function updateBusinessCardAction(
       'custom_link_title',
       'custom_link_url',
       'surface_theme',
+      'design_layout',
     ] as const;
 
     for (const key of socialFieldKeys) {
@@ -633,6 +647,10 @@ export async function updateBusinessCardAction(
         const rawVal = (formData.get(key)?.toString() || '').trim();
         if (key === 'surface_theme') {
           mergedSocials.surface_theme = (rawVal as CardSurfaceTheme) || undefined;
+        } else if (key === 'design_layout') {
+          mergedSocials.design_layout = isValidCardDesignLayout(rawVal)
+            ? (rawVal as CardDesignLayout)
+            : mergedSocials.design_layout;
         } else if (key === 'phone2' || key === 'custom_link_title') {
           mergedSocials[key] = rawVal || undefined;
         } else if (
@@ -1127,5 +1145,62 @@ export async function claimCardByCodeInDashboardAction(
     return { success: true };
   } catch (err: unknown) {
     return { success: false, error: getErrMsg(err, 'تعذر ربط الكارت بالحساب.') };
+  }
+}
+
+export async function updateCardQrConfigAction(
+  cardId: string,
+  config: QrCustomConfig
+): Promise<{ success: boolean; error?: string; qrConfig?: QrCustomConfig }> {
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return { success: false, error: 'يجب تسجيل الدخول أولاً.' };
+  }
+
+  try {
+    const contrast = validateQrColors(config.fgColor, config.bgColor);
+    if (!contrast.valid) {
+      return { success: false, error: contrast.messageAr };
+    }
+
+    const { data: card } = await supabaseAdmin
+      .from('cards')
+      .select('id, owner_id, batch_name')
+      .eq('id', cardId)
+      .maybeSingle();
+
+    if (!card || !(await canUserManageCard(user, card))) {
+      return { success: false, error: 'غير مصرح لك بتعديل هذا الكارت.' };
+    }
+
+    const { data: existingBc } = await supabaseAdmin
+      .from('business_cards')
+      .select('id, slug, social_links')
+      .eq('card_id', card.id)
+      .maybeSingle();
+
+    if (!existingBc) {
+      return { success: false, error: 'يرجى حفظ بيانات البطاقة الأساسية أولاً.' };
+    }
+
+    const sanitized = sanitizeQrCustomConfig(config);
+    const nextSocials: CardSocialLinks = {
+      ...parseSocialLinks(existingBc.social_links),
+      qr_config: sanitized,
+    };
+
+    const { error } = await supabaseAdmin
+      .from('business_cards')
+      .update({ social_links: nextSocials })
+      .eq('id', existingBc.id);
+
+    if (error) throw error;
+
+    revalidatePath('/dashboard');
+    revalidatePath(`/c/${existingBc.slug}`);
+    revalidatePath(`/api/qr/${existingBc.slug}`);
+    return { success: true, qrConfig: sanitized };
+  } catch (err: unknown) {
+    return { success: false, error: getErrMsg(err, 'تعذر حفظ تصميم الـ QR.') };
   }
 }
