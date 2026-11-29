@@ -41,6 +41,7 @@ import IntegrationsApiPanel from './IntegrationsApiPanel';
 import BusinessCardOcrScanner from './BusinessCardOcrScanner';
 import AchievementsStrip from './AchievementsStrip';
 import PwaInstallBanner from './PwaInstallBanner';
+import MultiPlatformReviewsPanel from './MultiPlatformReviewsPanel';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import {
@@ -1961,6 +1962,15 @@ export default function UnifiedClientDashboard({
           {/* ================= TAB 5B: GROWTH & AI ASSISTANT TOOLS ================= */}
           {activeSection === 'growth' && selectedCard && (
             <div className="flex flex-col gap-6">
+              <MultiPlatformReviewsPanel
+                key={`multirev-${selectedCard.id}`}
+                cardId={selectedCard.id}
+                initialReviewLinks={selectedSocials.review_links}
+                fallbackGoogleUrl={
+                  selectedCard.business_card?.google_review_url ||
+                  selectedSocials.google_review_url
+                }
+              />
               <ReviewsAssistantPanel
                 key={`reviews-${selectedCard.id}`}
                 cardId={selectedCard.id}

@@ -15,6 +15,10 @@ import { submitCardLeadAction } from '@/app/actions/leads';
 import { updateCardPrivacyAction } from '@/app/actions/dashboard';
 import { validateSafeExternalUrl } from '@/lib/url-safety';
 import { buildCompactVCard } from '@/lib/vcard-compact';
+import {
+  REVIEW_PLATFORM_LABELS_AR,
+  getActivePublicReviewLinks,
+} from '@/lib/multi-reviews';
 import CardPwaRegistrar from '@/components/cards/CardPwaRegistrar';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import ProfileQrCard from '@/components/cards/ProfileQrCard';
@@ -936,25 +940,59 @@ function SmartBusinessCardInner({
           </div>
         </div>
 
-        {/* Google Review Link CTA (if configured) */}
-        {googleReviewUrl && (
-          <a
-            href={googleReviewUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => trackChannelEvent('google_review')}
-            className={`min-h-[54px] px-4 py-3 rounded-2xl border border-[#7C3AED]/45 bg-[#7C3AED]/20 hover:bg-[#7C3AED]/30 ${palette.textPrimary} flex items-center justify-between transition active:scale-[0.98]`}
-          >
-            <div className="flex items-center gap-3">
-              <StarIcon size={19} className="text-[#C8FF2E]" />
-              <div className="text-right">
-                <div className="text-sm font-black">قيّمنا على خرائط جوجل</div>
-                <div className={`text-xs ${palette.textMuted}`}>رأيك بيفرق معانا في 3 ثواني</div>
+        {/* Equal-Prominence Multi-Platform Review Links (Zero Review Gating — Customer Chooses Freely) */}
+        {(() => {
+          const activeReviews =
+            socials.visible_fields?.google_review_url === false
+              ? []
+              : getActivePublicReviewLinks(socials.review_links, googleReviewUrl);
+
+          if (activeReviews.length === 0) return null;
+
+          return (
+            <section className="flex flex-col gap-2" aria-label="منصات التقييم المتاحة">
+              <div className="flex items-center justify-between px-1">
+                <span className={`text-xs font-bold ${palette.textMuted}`}>
+                  شاركنا تقييمك على المنصة اللي تفضّلها
+                </span>
               </div>
-            </div>
-            <ArrowUpLeftIcon size={16} className="text-[#C8FF2E]" />
-          </a>
-        )}
+              <div
+                className={
+                  activeReviews.length === 1
+                    ? 'grid grid-cols-1 gap-2'
+                    : 'grid grid-cols-2 gap-2'
+                }
+              >
+                {activeReviews.map((rev) => {
+                  const platformName =
+                    rev.platform === 'other' && rev.label
+                      ? rev.label
+                      : REVIEW_PLATFORM_LABELS_AR[rev.platform];
+                  return (
+                    <a
+                      key={rev.id}
+                      href={rev.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        trackChannelEvent(
+                          rev.platform === 'google' ? 'google_review' : 'other'
+                        )
+                      }
+                      className={`min-h-[54px] px-3.5 py-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between gap-2 transition active:scale-[0.98]`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <StarIcon size={17} className="text-[#C8FF2E] shrink-0" />
+                        <span className="text-xs font-black truncate">{platformName}</span>
+                      </div>
+                      <ArrowUpLeftIcon size={15} className="text-[#C8FF2E] shrink-0" />
+                    </a>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Social & Professional Links List */}
         {socialItems.length > 0 && (

@@ -10,6 +10,7 @@ import {
   sanitizeQrCustomConfig,
   validateQrColors,
 } from '@/lib/qr-contrast';
+import { normalizeReviewLinks } from '@/lib/multi-reviews';
 import {
   CardDesignLayout,
   CardSocialLinks,
@@ -17,6 +18,7 @@ import {
   CardSurfaceTheme,
   PrivacyPreset,
   QrCustomConfig,
+  ReviewPlatformLink,
   parseSocialLinks,
 } from '@/types/smart-cards';
 
@@ -1202,5 +1204,81 @@ export async function updateCardQrConfigAction(
     return { success: true, qrConfig: sanitized };
   } catch (err: unknown) {
     return { success: false, error: getErrMsg(err, 'تعذر حفظ تصميم الـ QR.') };
+  }
+}
+
+export async function updateCardReviewLinksAction(
+  cardId: string,
+  rawLinks: ReviewPlatformLink[]
+): Promise<{ success: boolean; error?: string; reviewLinks?: ReviewPlatformLink[] }> {
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return { success: false, error: 'يجب تسجيل الدخول أولاً.' };
+  }
+
+  try {
+    const { data: card } = await supabaseAdmin
+      .from('cards')
+      .select('id, owner_id, batch_name')
+      .eq('id', cardId)
+      .maybeSingle();
+
+    if (!card || !(await canUserManageCard(user, card))) {
+      return { success: false, error: 'غير مصرح لك بتعديل هذا الكارت.' };
+    }
+
+    for (const item of rawLinks || []) {
+      if (item.url && item.url.trim()) {
+        const check = validateSafeExternalUrl(item.url.trim());
+        if (!check.ok) {
+          return { success: false, error: `رابط غير صالح (${item.platform}): ${check.error}` };
+        }
+      }
+    }
+
+    const { data: existingBc } = await supabaseAdmin
+      .from('business_cards')
+      .select('id, slug, social_links, google_review_url')
+      .eq('card_id', card.id)
+      .maybeSingle();
+
+    if (!existingBc) {
+      return { success: false, error: 'يرجى حفظ بيانات البطاقة الأساسية أولاً.' };
+    }
+
+    const prevSocials = parseSocialLinks(existingBc.social_links);
+    const normalized = normalizeReviewLinks(
+      rawLinks,
+      existingBc.google_review_url || prevSocials.google_review_url
+    );
+    const googleEntry = normalized.find((l) => l.platform === 'google');
+    const googleUrl = googleEntry?.url || '';
+
+    const nextSocials: CardSocialLinks = {
+      ...prevSocials,
+      review_links: normalized,
+      google_review_url: googleUrl || undefined,
+    };
+
+    const upRes = await supabaseAdmin
+      .from('business_cards')
+      .update({
+        social_links: nextSocials,
+        google_review_url: googleUrl || null,
+      })
+      .eq('id', existingBc.id);
+
+    if (upRes.error && (upRes.error.code === '42703' || upRes.error.code === 'PGRST204')) {
+      await supabaseAdmin
+        .from('business_cards')
+        .update({ social_links: nextSocials })
+        .eq('id', existingBc.id);
+    }
+
+    revalidatePath('/dashboard');
+    revalidatePath(`/c/${existingBc.slug}`);
+    return { success: true, reviewLinks: normalized };
+  } catch (err: unknown) {
+    return { success: false, error: getErrMsg(err, 'تعذر حفظ روابط التقييم.') };
   }
 }
