@@ -75,19 +75,20 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
   }
 
   // 2. Fetch parent card ownership & check current viewer auth (to exclude owner & logged-in users from visits)
-  let parentCard: {
+  type ParentCardRef = {
     id: string;
     owner_id: string | null;
     status: string;
     deleted_at?: string | null;
-  } | null = null;
+  };
+  let parentCard: ParentCardRef | null = null;
   if (card.card_id) {
     const { data: pCard } = await supabaseAdmin
       .from('cards')
       .select('*')
       .eq('id', card.card_id)
       .maybeSingle();
-    parentCard = pCard as typeof parentCard;
+    parentCard = pCard as ParentCardRef | null;
   }
 
   if (parentCard?.deleted_at) {
