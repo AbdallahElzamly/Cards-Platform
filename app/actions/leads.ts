@@ -15,6 +15,7 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
     const businessCardId = formData.get('business_card_id')?.toString()?.trim() || '';
     const visitorName = formData.get('visitor_name')?.toString()?.trim() || '';
     const visitorPhoneRaw = formData.get('visitor_phone')?.toString()?.trim() || '';
+    const visitorEmailRaw = formData.get('visitor_email')?.toString()?.trim() || '';
     const visitorNoteRaw = formData.get('visitor_note')?.toString()?.trim() || '';
     const rawSource = formData.get('source')?.toString()?.trim() || 'direct';
     const source =
@@ -31,6 +32,12 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
 
     if (visitorPhoneRaw.length > 25) {
       return { success: false, error: 'رقم الموبايل طويل جداً.' };
+    }
+
+    if (visitorEmailRaw) {
+      if (visitorEmailRaw.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(visitorEmailRaw)) {
+        return { success: false, error: 'صيغة الإيميل غير صحيحة.' };
+      }
     }
 
     if (visitorNoteRaw.length > 500) {
@@ -86,16 +93,18 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
       business_card_id: businessCardId,
       visitor_name: visitorName,
       visitor_phone: cleanPhone,
+      visitor_email: visitorEmailRaw || null,
       visitor_note: visitorNoteRaw || null,
       source,
     });
 
     if (insertErr) {
-      // Fallback if source column hasn't been migrated yet
+      // Fallback if source or visitor_email columns haven't been migrated yet
       if (
         insertErr.code === '42703' ||
         insertErr.code === 'PGRST204' ||
-        insertErr.message?.includes('source')
+        insertErr.message?.includes('source') ||
+        insertErr.message?.includes('visitor_email')
       ) {
         const { error: fallbackErr } = await supabaseAdmin.from('card_leads').insert({
           business_card_id: businessCardId,

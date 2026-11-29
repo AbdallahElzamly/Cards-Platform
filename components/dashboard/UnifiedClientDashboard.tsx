@@ -33,6 +33,8 @@ import PerCardAnalyticsPanel from './PerCardAnalyticsPanel';
 import ProfileSwitcherBar from './ProfileSwitcherBar';
 import QrCustomizerPanel from './QrCustomizerPanel';
 import ReviewsAssistantPanel from './ReviewsAssistantPanel';
+import LeadFollowupPanel from './LeadFollowupPanel';
+import EmailSignatureGenerator from './EmailSignatureGenerator';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import {
@@ -1926,12 +1928,37 @@ export default function UnifiedClientDashboard({
                 </div>
               )}
               </div>
+
+              {selectedCard.business_card?.slug && (
+                <EmailSignatureGenerator
+                  key={`sig-${selectedCard.id}`}
+                  fullName={selectedCard.business_card.full_name}
+                  jobTitle={selectedCard.business_card.job_title}
+                  company={selectedCard.business_card.company}
+                  phone={selectedCard.business_card.phone || selectedCard.business_card.whatsapp}
+                  email={selectedCard.business_card.email}
+                  slug={selectedCard.business_card.slug}
+                  cardPublicUrl={cardPublicUrl}
+                  origin={origin}
+                />
+              )}
             </div>
           )}
 
           {/* ================= TAB 5: LEADS ================= */}
           {activeSection === 'leads' && (
-            <div className="kuwi-glass p-5 sm:p-7 rounded-3xl flex flex-col gap-5">
+            <div className="flex flex-col gap-6">
+              {selectedCard && (
+                <LeadFollowupPanel
+                  key={`followup-${selectedCard.id}`}
+                  cardId={selectedCard.id}
+                  ownerName={selectedCard.business_card?.full_name || 'فريق العمل'}
+                  companyName={selectedCard.business_card?.company || 'KUWI'}
+                  cardPublicUrl={cardPublicUrl}
+                  leads={selectedCard.leads || []}
+                />
+              )}
+              <div className="kuwi-glass p-5 sm:p-7 rounded-3xl flex flex-col gap-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h2 className="text-lg font-black text-white mb-1">
@@ -2071,6 +2098,7 @@ export default function UnifiedClientDashboard({
                   </div>
                 </>
               )}
+              </div>
             </div>
           )}
 

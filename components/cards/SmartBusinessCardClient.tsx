@@ -240,6 +240,7 @@ function SmartBusinessCardInner({
 
   const [visitorName, setVisitorName] = useState('');
   const [visitorPhone, setVisitorPhone] = useState('');
+  const [visitorEmail, setVisitorEmail] = useState('');
   const [visitorNote, setVisitorNote] = useState('');
   const [hpField, setHpField] = useState('');
   const [leadOpen, setLeadOpen] = useState(false);
@@ -450,6 +451,9 @@ function SmartBusinessCardInner({
     formData.set('business_card_id', card.id);
     formData.set('visitor_name', visitorName);
     formData.set('visitor_phone', visitorPhone);
+    if (visitorEmail.trim()) {
+      formData.set('visitor_email', visitorEmail.trim());
+    }
     formData.set('visitor_note', visitorNote);
     formData.set('source', leadSource);
     formData.set('b_check', hpField);
@@ -462,6 +466,7 @@ function SmartBusinessCardInner({
         setLeadSuccess(true);
         setVisitorName('');
         setVisitorPhone('');
+        setVisitorEmail('');
         setVisitorNote('');
         setHpField('');
       }
@@ -1117,6 +1122,16 @@ function SmartBusinessCardInner({
                 onChange={(e) => setVisitorPhone(e.target.value)}
                 placeholder="رقم الموبايل (010...)"
                 aria-label="رقم الموبايل"
+                className={`w-full min-h-[48px] px-3.5 py-2.5 border rounded-xl text-base sm:text-sm font-mono text-left focus:outline-none ${palette.inputBg}`}
+              />
+              <input
+                type="email"
+                maxLength={120}
+                dir="ltr"
+                value={visitorEmail}
+                onChange={(e) => setVisitorEmail(e.target.value)}
+                placeholder="الإيميل (اختياري للمتابعة)"
+                aria-label="البريد الإلكتروني"
                 className={`w-full min-h-[48px] px-3.5 py-2.5 border rounded-xl text-base sm:text-sm font-mono text-left focus:outline-none ${palette.inputBg}`}
               />
               <input
