@@ -64,3 +64,64 @@ Approve and merge Alpha + Beta + Gamma while resolving every Delta red-team find
 
 - **Database Migration Prerequisite:** Before soft-delete, Trash restore, permanent delete, and audit logging become active in production Supabase, an admin must run `supabase/migrations/20261202_admin_soft_delete_and_audit.sql` in Supabase SQL Editor. Until applied, `/admin` continues working safely in read/create/edit mode and displays a non-blocking banner reminding the owner to apply the migration when attempting deletion.
 - **No Production Deploy / PR Only:** All work resides strictly on branch `fix/admin-dashboard` created from `main`. `main` and live Cloudflare Workers remain untouched pending founder review.
+
+
+---
+
+## Part 2 — Super Admin Command Center Visual Dashboard (Analytics & Interactive Charts)
+
+### Scope & Hard Constraints
+- Branch: `fix/admin-dashboard` (atomic commits, PR only, **never deploy**, **never touch `main`**, **no changes to payments or pricing**, **never mutate existing customer data**).
+- Brand & Apple HIG: `#0B0B0F` canvas, `#13131A` flat architectural surfaces, `#1B1B26` interactive surface, `#7C3AED` primary violet, `#C8FF2E` electric lime accent, pure white / `#C8C8D6` / `#9A9AB0` AA+ contrast ink, `Thamanyah Sans`, RTL-first, zero heavy shadows behind text, zero thick strokes (`<= 2px`), `44px+` touch targets on mobile (`390px`), friendly Egyptian colloquial Arabic copy and tooltips.
+
+---
+
+### 1. Builder Proposals (Committees Alpha, Beta, Gamma — 11 Experts Each)
+
+#### Committee Alpha — Data, SQL/RPC & Caching Architecture (11 Experts)
+- Move heavy aggregation out of `getAdminDashboardData()` into PostgreSQL `SECURITY DEFINER` RPCs:
+  1. `public.get_admin_command_center_analytics(p_days integer)`: computes all 6 KPIs (`total_cards`, `active_cards`, `scans`, `new_cards_week`, `free_profiles`, `orders`) with previous-period comparisons and sparkline buckets; daily NFC vs QR vs other scan series; status & product breakdowns; top 10 shops/cards by taps; top batches; top cities (NO raw IPs, NO `ip_hash`, NO `actor_key`); and unified 15-item live activity feed across scans, newly provisioned cards, and audit logs.
+  2. `public.get_admin_cards_page(...)`: SQL-filtered, sorted, paginated query returning **only 25–100 rows per page** plus counts and distinct batches — completely eliminating full-table client transfer.
+- Wrap analytics reads in a **60-second server cache** (`unstable_cache` with `revalidate: 60` + tag `'admin-command-center-analytics'` + in-memory 60s TTL map) invalidated on admin mutations via `revalidateTag(..., { expire: 0 })`.
+
+#### Committee Beta — Visual Dashboard & Charting UX (11 Experts)
+- Bundle **tree-shaken `chart.js`** (~22 KB gzipped, zero React 19 peer conflicts) with manual controller registration (`LineController`, `DoughnutController`, `BarController` + `Tooltip`) + zero-dependency SVG `<KuwiSparkline>`.
+- Structure the Command Center (`?tab=overview`) in clear Apple HIG hierarchy (`charting-data.md`, `charts.md`, `right-to-left.md`):
+  1. Period switcher (`٧ أيام` | `٣٠ يوم` | `٩٠ يوم`), manual refresh button, and `كاش ٦٠ ثانية` status pill.
+  2. Active cross-filter banner + 6 KPI sparkline cards.
+  3. Curved Area/Line Chart (`اللمسات ومسحات QR مع الوقت`: `#C8FF2E` NFC vs `#7C3AED` QR).
+  4. Dual Donut Row: Cards by Status (`متفعل / مع عملاء`, `لسه متفعلش`, `مفقود / موقوف`, `سلة المحذوفات`) & Cards by Product (`كارت أعمال`, `تقييم جوجل`, `ولاء مطاعم`).
+  5. Dual Horizontal Bar Row: Top 10 Shops/Cards by Taps & Cards by Batch.
+  6. Dual Insights Row: Top Egyptian Governorates ranked progress list (`أكتر المحافظات تفاعلاً`) & Live Activity Feed (`آخر اللي حصل على المنصة`).
+  7. Embedded `<AdminCardsInventorySection embeddedInOverview showBulkGenerator={false} />` directly underneath so clicking any KPI, donut slice, bar, or feed item immediately filters the server-paginated table and scrolls smoothly to it.
+
+#### Committee Gamma — Egyptian Arabic UX, Zero-Data States & Resilience (11 Experts)
+- Pure domain module `lib/admin-analytics.ts`:
+  - `computePeriodDelta` with explicit zero-division guards (`نفس المعدل`, `جديد الفترة دي`).
+  - `normalizeEgyptGovernorate` mapping English/Arabic/URL-encoded city strings into clean Arabic governorate names (القاهرة، الجيزة، الإسكندرية، الدقهلية، ...، خارج مصر، غير محدد).
+  - `buildEmptyAnalytics` so every chart renders clean friendly empty states (`لسه مفيش لمسات في الفترة دي`) and geometric skeleton loaders (`isLoading`) even with zero rows.
+  - Pre-migration fallback query path in `app/actions/admin.ts` if `20261203` SQL RPC hasn't been executed yet in a target environment.
+
+---
+
+### 2. Red-Team Attack (Committee Delta — 11 Experts)
+
+| # | Concrete Attack Vector | Mitigation Required by Delta |
+|---|---|---|
+| D1 | **PII / Raw IP Leakage** in city or activity queries (`loyalty_visits.ip_hash`, `rate_limit_events.actor_key`, arbitrary JSONB keys) | SQL RPC & TS normalizer strictly select ONLY aggregated `(city, country, count)` — zero IPs, hashes, or emails in analytics payloads; `normalizeAnalyticsPayload` whitelists every field. |
+| D2 | **Cache Auth Bypass & Direct Client RPC Invocation** (`SECURITY DEFINER` RPC callable by `anon`/`authenticated` or cache hit bypassing auth check) | `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon, authenticated` in SQL; grant ONLY to `service_role, postgres`. In Server Actions, `await getAdminUser()` runs **first before any cache read**. |
+| D3 | **Full-Table Browser Payload Regression** (`getAdminDashboardData()` still calls `fetchAllCardsChunked()` shipping thousands of rows on page load) | Replace `fetchAllCardsChunked` in `getAdminDashboardData()` with `getAdminCardsPageAction` returning only 1 page (25–100 rows), and move CSV export server-side (`exportAdminCardsCsvAction`). |
+| D4 | **Bundle Bloat & React 19 Compatibility** (installing heavy SVG/d3 libraries inflating bundle or failing peer deps) | Install `chart.js` with explicit tree-shaken controller registration in `lib/chart-setup.ts`, dynamically destroying `Chart` instances cleanly on effect cleanup. |
+| D5 | **390px Mobile Clipping & Unreadable Labels** (tiny donut slices untappable on touch screens, long Arabic shop/batch labels overflowing canvas, out-of-bounds tooltips) | Pair clickable donuts & bars with `min-h-[44px]` accessible legend/filter buttons, truncate canvas tick labels to 16 chars while showing full label in tooltip, use `2-column` KPI grid on `390px`, enforce zero horizontal overflow. |
+| D6 | **Division-by-Zero & Pre-Migration Runtime Crash** (`previous === 0` producing `NaN%`, missing `card_order_requests` or un-migrated RPC crashing `/admin`) | Use `computePeriodDelta` deterministic branches, guard optional tables with `to_regclass(...) IS NOT NULL` in SQL, and fallback cleanly to bounded server aggregation if `42883` / `PGRST202` occurs. |
+
+---
+
+### 3. Final Decision (Committee Epsilon — 11 Experts)
+
+Adopted the merged architecture with all 6 Delta mitigations as strict merge gates:
+- **SQL Migration:** `supabase/migrations/20261203_admin_command_center_analytics.sql` (strict `service_role` execute-only grants, covering indexes, SQL aggregation + SQL card pagination).
+- **Pure Domain + Query Engine:** `lib/admin-analytics.ts`, `lib/admin-cards-query.ts`, `types/smart-cards.ts`.
+- **60s Cached Server Layer + Paginated Cards:** `app/actions/admin.ts`, `app/admin/page.tsx`.
+- **Chart UI Suite (`chart.js` tree-shaken):** `lib/chart-setup.ts`, `components/admin/charts/{KuwiSparkline,KuwiScansAreaChart,KuwiDonutChart,KuwiHorizontalBarChart,AdminCommandCenterOverview}.tsx`, integrated with `AdminCardsInventorySection.tsx` & `AdminBatchDashboard.tsx`.
+- **Verification:** `scripts/test-admin-analytics.mjs`, `scripts/test-admin-dashboard.mjs`, ESLint, TypeScript `tsc --noEmit`, `next build`, and mobile `390px` + desktop `1440px` visual browser verification including zero-data state and clickable cross-filtering.
