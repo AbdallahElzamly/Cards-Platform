@@ -115,7 +115,7 @@ export default function EmailSignatureGenerator({
         </div>
       </div>
 
-      {/* Pure React JSX Visual Preview (no dangerouslySetInnerHTML) */}
+      {/* Pure React JSX Visual Preview (strict React nodes only) */}
       <div className="p-4 rounded-2xl bg-[#E8EAF2]/10 border border-white/10 overflow-x-auto">
         <div
           dir="rtl"

@@ -302,3 +302,17 @@
 | **D2.6** | Lead Follow-Up Automation | Editable templates with `{{variables}}`, delay setting, Resend API integration when present + `queued_manual` / `mailto:` fallback. | Requiring mandatory paid SMTP credentials before dashboard use. | CRLF header stripping, email validation, rate limits, owner RLS. | **APPROVED** |
 | **D2.7** | Email Signature Generator | Table-based HTML signature with inline styles, `/api/qr/[slug]?format=png` embed, rich HTML copy + source copy. | Unescaped string interpolation or `dangerouslySetInnerHTML` preview. | Strict `escapeHtml` + pure React JSX preview + 1-click clipboard HTML. | **APPROVED** |
 
+## 10. Phase 2 Verification Log
+- **Step 2.1 (`cc55400`) — Governance, Migration & Types:** Logged Phase 2 5×11 committees & D2.1–D2.7 in `docs/parity-log.md`, created `supabase/migrations/20261203_phase2_designs_reviews_automation.sql` (strict RLS on `review_count_snapshots`, `review_reply_drafts`, `lead_email_templates`, `lead_followup_logs` + `visitor_email` on `card_leads`), updated `types/smart-cards.ts`.
+- **Step 2.2 (`2b043e1`) — 5 Card Design Layouts & Custom QR Contrast Check:** Created `lib/qr-contrast.ts` (WCAG 2.1 `>= 4.5:1` + dark-on-light polarity check), `QrCustomizerPanel.tsx`, updated `lib/qr-download.ts`, `/api/qr/[slug]`, `ProfileQrCard.tsx`, `LiveCardMiniPreview.tsx`, `SmartBusinessCardClient.tsx`, and `UnifiedClientDashboard.tsx`.
+- **Step 2.3 (`c5d7519`) — Allowed-Source Review Monitor & AI Reply Drafts:** Created `lib/review-monitor.ts` (official Google Places API v1 + `manual_stub`), `lib/review-reply-ai.ts` (`ar-EG` / `en`, `autoPostSupported: false`), `app/actions/reviews.ts`, `ReviewsAssistantPanel.tsx`, and Dashboard `growth` tab.
+- **Step 2.4 (`4586fac`) — Apple & Google Wallet Pass Structures:** Created `lib/wallet-pass.ts`, `/api/wallet/[slug]` (`provider=apple|google`), `docs/wallet-passes.md`, and Dashboard export buttons.
+- **Step 2.5 (`2c4f17d`) — Lead Follow-Up Automation & Email Signature:** Created `lib/lead-followup.ts`, `app/actions/lead-followup.ts`, `LeadFollowupPanel.tsx`, `lib/email-signature.ts`, `EmailSignatureGenerator.tsx`, and optional `visitor_email` lead field.
+- **Step 2.6 (Full Verification & Cloud Push):**
+  - `npx tsc --noEmit`: passed (exit code 0)
+  - `npx eslint app components lib types scripts`: passed (0 errors, 0 warnings)
+  - `node scripts/verify-phase2-parity.ts`: passed all unit assertions and 13-file compliance scan (exit code 0)
+  - `node scripts/verify-phase1-parity.ts`, `verify-phase0-parity.ts`, `verify-loyalty.ts`: all passed (exit code 0)
+  - `npm run build`: passed Next.js 16.4.6 (Turbopack) build including `/api/wallet/[slug]` (exit code 0)
+  - Git Push: pushed `feature/competitor-parity` to `origin` (`main` untouched, zero deploys, zero payment/physical product changes).
+
