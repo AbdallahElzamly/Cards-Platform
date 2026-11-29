@@ -3,9 +3,10 @@
 import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { CardProduct, CardStatus, CardSurfaceTheme, Company } from '@/types/smart-cards';
+import { CardOrderStatus, CardProduct, CardStatus, CardSurfaceTheme, Company } from '@/types/smart-cards';
 import {
   addCardsToCompanyFleetAction,
+  AdminCardOrderRequestSummary,
   AdminCardSummary,
   AdminLoyaltyProgramSummary,
   AdminPlatformStats,
@@ -13,6 +14,7 @@ import {
   createCompanyAction,
   generateBatchAction,
   provisionIndividualClientCardAction,
+  updateCardOrderStatusAction,
   updateCardStatusAction,
   updateCompanyManagerEmailAction,
 } from '@/app/actions/admin';
@@ -36,6 +38,7 @@ interface AdminBatchDashboardProps {
   batches: string[];
   companies: Company[];
   loyaltyPrograms: AdminLoyaltyProgramSummary[];
+  cardOrderRequests?: AdminCardOrderRequestSummary[];
   stats: AdminPlatformStats;
   adminEmail: string;
   initialTab?: string;
@@ -59,6 +62,7 @@ export default function AdminBatchDashboard({
   batches,
   companies,
   loyaltyPrograms,
+  cardOrderRequests = [],
   stats,
   adminEmail,
   initialTab,
@@ -294,6 +298,18 @@ export default function AdminBatchDashboard({
     });
   };
 
+  const handleOrderStatusChange = (requestId: string, nextStatus: CardOrderStatus) => {
+    startTransition(async () => {
+      const res = await updateCardOrderStatusAction(requestId, nextStatus);
+      if (!res.success) {
+        notify('error', res.error || 'تعذر تحديث حالة طلب الكارت.');
+      } else {
+        notify('success', 'تم تحديث حالة طلب الكارت.');
+        router.refresh();
+      }
+    });
+  };
+
   const filteredCards = cards.filter((c) => {
     const matchesBatch = batchFilter === 'ALL' || c.batch_name === batchFilter;
     const matchesProduct = productFilter === 'ALL' || c.product === productFilter;
@@ -430,6 +446,145 @@ export default function AdminBatchDashboard({
         {/* ================= TAB 1: PLATFORM EXECUTIVE OVERVIEW ================= */}
         {activeTab === 'overview' && (
           <div className="flex flex-col gap-6">
+            {/* Phase 0 Free Digital Profile Funnel Counters */}
+            <section className="rounded-3xl bg-[#0B0B0F] text-white p-5 sm:p-6 border border-[#7C3AED]/45 shadow-lg flex flex-col gap-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#7C3AED]/25 border border-[#7C3AED]/45 text-[11px] font-bold text-[#C8FF2E] mb-1.5">
+                    PHASE 0 • البروفايل المجاني
+                  </span>
+                  <h2 className="text-base sm:text-lg font-black text-white">
+                    عدادات البروفايل المجاني وتحويل طلبات الكروت
+                  </h2>
+                </div>
+                <Link
+                  href="/free"
+                  target="_blank"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-[#C8FF2E]/50 text-xs font-bold text-[#C8C8D6] hover:text-white inline-flex items-center gap-1.5"
+                >
+                  <span>فتح صفحة /free</span>
+                  <ArrowUpLeftIcon size={14} />
+                </Link>
+              </div>
+
+              {!stats.cardOrdersTableReady && (
+                <div className="p-3 rounded-2xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs leading-relaxed">
+                  ملاحظة: جدول <code className="font-mono" dir="ltr">card_order_requests</code> لم يُطبّق بعد على قاعدة البيانات — شغّل ملف الهجرة{' '}
+                  <code className="font-mono" dir="ltr">20261201_free_digital_profiles_and_orders.sql</code> لحفظ الطلبات مباشرة.
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#13131A] border border-white/10">
+                  <div className="text-xs font-medium text-[#C8C8D6] mb-1">
+                    البروفايلات المجانية المنشأة
+                  </div>
+                  <div className="text-3xl font-black font-mono text-white">
+                    {stats.freeProfilesCreated}
+                  </div>
+                  <div className="text-[11px] text-[#9A9AB0] mt-1">
+                    إجمالي الحسابات المجانية الفعّالة على KUWI
+                  </div>
+                </div>
+
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#13131A] border border-white/10">
+                  <div className="text-xs font-medium text-[#C8C8D6] mb-1">
+                    طلبات الكروت
+                  </div>
+                  <div className="text-3xl font-black font-mono text-[#C8FF2E]">
+                    {stats.cardOrderRequests}
+                  </div>
+                  <div className="text-[11px] text-[#9A9AB0] mt-1">
+                    من {stats.convertedFreeProfiles} بروفايل مختلف
+                  </div>
+                </div>
+
+                <div className="p-4 sm:p-5 rounded-2xl bg-[#13131A] border border-[#7C3AED]/45">
+                  <div className="text-xs font-medium text-[#C8C8D6] mb-1">
+                    معدل التحويل
+                  </div>
+                  <div className="text-3xl font-black font-mono text-[#C8FF2E]" dir="ltr">
+                    {stats.freeToCardConversionRate}%
+                  </div>
+                  <div className="text-[11px] text-[#9A9AB0] mt-1">
+                    نسبة البروفايلات المجانية اللي طلبت كارت
+                  </div>
+                </div>
+              </div>
+
+              {cardOrderRequests.length > 0 ? (
+                <div className="pt-3 border-t border-white/10">
+                  <div className="text-xs font-bold text-[#C8C8D6] mb-3">
+                    أحدث طلبات الكروت من البروفايلات المجانية ({cardOrderRequests.length})
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {cardOrderRequests.slice(0, 15).map((req) => {
+                      const surfaceLabel =
+                        req.source_surface === 'dashboard'
+                          ? 'لوحة التحكم'
+                          : req.source_surface === 'free_signup'
+                          ? 'صفحة التسجيل'
+                          : 'البروفايل العام';
+                      return (
+                        <div
+                          key={req.id}
+                          className="p-3 rounded-2xl bg-[#13131A] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 flex flex-col gap-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-bold text-white">
+                                {req.requester_name}
+                              </span>
+                              <span className="text-xs font-mono text-[#C8FF2E]" dir="ltr">
+                                {req.requester_phone}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-[#7C3AED]/25 text-[10px] font-bold text-[#C8C8D6]">
+                                {surfaceLabel}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#9A9AB0]">
+                              {req.source_slug && (
+                                <Link
+                                  href={`/c/${encodeURIComponent(req.source_slug)}`}
+                                  target="_blank"
+                                  className="font-mono text-[#C8C8D6] hover:text-[#C8FF2E] underline"
+                                  dir="ltr"
+                                >
+                                  /c/{req.source_slug}
+                                </Link>
+                              )}
+                              {req.requester_note && <span>• {req.requester_note}</span>}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <select
+                              aria-label={`حالة طلب ${req.requester_name}`}
+                              value={req.status}
+                              disabled={isPending}
+                              onChange={(e) =>
+                                handleOrderStatusChange(req.id, e.target.value as CardOrderStatus)
+                              }
+                              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#1B1B26] border border-white/15 text-xs font-bold text-white cursor-pointer"
+                            >
+                              <option value="requested">طلب جديد</option>
+                              <option value="contacted">تم التواصل</option>
+                              <option value="completed">مكتمل</option>
+                              <option value="cancelled">ملغي</option>
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-xs text-[#9A9AB0] text-center py-2">
+                  لا توجد طلبات كروت مسجلة من البروفايلات المجانية بعد.
+                </div>
+              )}
+            </section>
+
             {/* 4 Top Platform KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white p-5 rounded-3xl border border-neutral-200">

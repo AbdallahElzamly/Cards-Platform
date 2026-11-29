@@ -96,6 +96,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       batches={dashboardData.batches}
       companies={dashboardData.companies}
       loyaltyPrograms={dashboardData.loyaltyPrograms}
+      cardOrderRequests={dashboardData.cardOrderRequests}
       stats={dashboardData.stats}
       adminEmail={dashboardData.adminEmail || userEmail}
       initialTab={params.tab}

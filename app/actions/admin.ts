@@ -7,15 +7,19 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
 import { generateRandomPin, hashDailyPin } from '@/lib/loyalty-crypto';
 import { encodeRewardTermsAndMenu } from '@/lib/loyalty-menu';
+import { computeFreeProfileConversionMetrics } from '@/lib/free-profile';
 import {
   BusinessCard,
   Card,
+  CardOrderRequest,
+  CardOrderStatus,
   CardProduct,
   CardSocialLinks,
   CardStatus,
   CardSurfaceTheme,
   CardWithDetails,
   Company,
+  parseSocialLinks,
 } from '@/types/smart-cards';
 
 export interface AdminLoyaltyProgramSummary {
@@ -57,7 +61,14 @@ export interface AdminPlatformStats {
   totalCards: number;
   totalScans: number;
   totalLeads: number;
+  freeProfilesCreated: number;
+  cardOrderRequests: number;
+  convertedFreeProfiles: number;
+  freeToCardConversionRate: number;
+  cardOrdersTableReady: boolean;
 }
+
+export type AdminCardOrderRequestSummary = CardOrderRequest;
 
 export interface AdminCardSummary extends CardWithDetails {
   owner_email?: string | null;
@@ -986,6 +997,35 @@ export async function generateLoyaltyTableCardsAction(
   }
 }
 
+export async function updateCardOrderStatusAction(
+  requestId: string,
+  status: CardOrderStatus
+): Promise<{ success: boolean; error?: string }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  if (!['requested', 'contacted', 'completed', 'cancelled'].includes(status)) {
+    return { success: false, error: 'حالة الطلب غير صالحة.' };
+  }
+
+  try {
+    const { error } = await supabaseAdmin
+      .from('card_order_requests')
+      .update({ status })
+      .eq('id', requestId);
+
+    if (error) throw error;
+
+    revalidatePath('/admin');
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('updateCardOrderStatusAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر تحديث حالة طلب الكارت.') };
+  }
+}
+
 export async function getAdminDashboardData(): Promise<{
   isAdmin: boolean;
   adminEmail: string;
@@ -993,6 +1033,7 @@ export async function getAdminDashboardData(): Promise<{
   batches: string[];
   companies: Company[];
   loyaltyPrograms: AdminLoyaltyProgramSummary[];
+  cardOrderRequests: AdminCardOrderRequestSummary[];
   stats: AdminPlatformStats;
 }> {
   const emptyStats: AdminPlatformStats = {
@@ -1010,6 +1051,11 @@ export async function getAdminDashboardData(): Promise<{
     totalCards: 0,
     totalScans: 0,
     totalLeads: 0,
+    freeProfilesCreated: 0,
+    cardOrderRequests: 0,
+    convertedFreeProfiles: 0,
+    freeToCardConversionRate: 0,
+    cardOrdersTableReady: true,
   };
 
   const adminUser = await getAdminUser();
@@ -1021,6 +1067,7 @@ export async function getAdminDashboardData(): Promise<{
       batches: [],
       companies: [],
       loyaltyPrograms: [],
+      cardOrderRequests: [],
       stats: emptyStats,
     };
   }
@@ -1052,6 +1099,57 @@ export async function getAdminDashboardData(): Promise<{
       supabaseAdmin.from('loyalty_visits').select('program_id, created_at'),
       supabaseAdmin.from('loyalty_vouchers').select('program_id, status'),
     ]);
+
+    // Fetch full lightweight card set for exact Phase 0 free-profile count (safe if >500 cards or column unmigrated)
+    let allFreeCountCards: Array<{ id: string; batch_name: string | null; is_free_profile?: boolean | null }> = [];
+    const cardsCountAttempt = await supabaseAdmin
+      .from('cards')
+      .select('id, batch_name, is_free_profile');
+    if (
+      cardsCountAttempt.error &&
+      (cardsCountAttempt.error.code === '42703' ||
+        cardsCountAttempt.error.code === 'PGRST204' ||
+        cardsCountAttempt.error.message?.includes('is_free_profile'))
+    ) {
+      const cardsCountFallback = await supabaseAdmin.from('cards').select('id, batch_name');
+      allFreeCountCards = (cardsCountFallback.data || []) as Array<{
+        id: string;
+        batch_name: string | null;
+      }>;
+    } else {
+      allFreeCountCards = (cardsCountAttempt.data || []) as Array<{
+        id: string;
+        batch_name: string | null;
+        is_free_profile?: boolean | null;
+      }>;
+    }
+
+    // Fetch card_order_requests safely (graceful fallback if migration pending)
+    let cardOrderRequestsList: AdminCardOrderRequestSummary[] = [];
+    let cardOrdersTableReady = true;
+    try {
+      const { data: orderRows, error: orderErr } = await supabaseAdmin
+        .from('card_order_requests')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200);
+
+      if (orderErr) {
+        if (
+          orderErr.code === '42P01' ||
+          orderErr.code === 'PGRST205' ||
+          orderErr.message?.includes('card_order_requests')
+        ) {
+          cardOrdersTableReady = false;
+        } else {
+          console.error('getAdminDashboardData card_order_requests error:', orderErr);
+        }
+      } else if (orderRows) {
+        cardOrderRequestsList = orderRows as AdminCardOrderRequestSummary[];
+      }
+    } catch {
+      cardOrdersTableReady = false;
+    }
 
     const emailByUserId = new Map<string, string>();
     try {
@@ -1185,6 +1283,16 @@ export async function getAdminDashboardData(): Promise<{
       }
     }
 
+    const freeConversion = computeFreeProfileConversionMetrics({
+      cards: allFreeCountCards.map((c) => ({
+        id: c.id,
+        batch_name: c.batch_name,
+        is_free_profile: c.is_free_profile,
+        socialLinks: parseSocialLinks(bcByCardId.get(c.id)?.social_links),
+      })),
+      orderRequests: cardOrderRequestsList,
+    });
+
     const stats: AdminPlatformStats = {
       totalLoyaltyPrograms: loyaltyPrograms.length,
       activeLoyaltyPrograms: loyaltyPrograms.filter((p) => p.is_active).length,
@@ -1200,6 +1308,11 @@ export async function getAdminDashboardData(): Promise<{
       totalCards: typedCards.length,
       totalScans: (scans || []).length,
       totalLeads: (cardLeads || []).length,
+      freeProfilesCreated: freeConversion.freeProfilesCreated,
+      cardOrderRequests: freeConversion.cardOrderRequests,
+      convertedFreeProfiles: freeConversion.convertedFreeProfiles,
+      freeToCardConversionRate: freeConversion.conversionRate,
+      cardOrdersTableReady,
     };
 
     return {
@@ -1209,6 +1322,7 @@ export async function getAdminDashboardData(): Promise<{
       batches,
       companies: typedCompanies,
       loyaltyPrograms,
+      cardOrderRequests: cardOrderRequestsList,
       stats,
     };
   } catch (err) {
@@ -1220,6 +1334,7 @@ export async function getAdminDashboardData(): Promise<{
       batches: [],
       companies: [],
       loyaltyPrograms: [],
+      cardOrderRequests: [],
       stats: emptyStats,
     };
   }
