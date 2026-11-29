@@ -27,6 +27,7 @@ import { isFreeDigitalProfile } from '@/lib/free-profile';
 import { buildCompactVCard } from '@/lib/vcard-compact';
 import IndividualOnboardingWizard from './IndividualOnboardingWizard';
 import PerCardAnalyticsPanel from './PerCardAnalyticsPanel';
+import ProfileSwitcherBar from './ProfileSwitcherBar';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import ProfileQrCard from '@/components/cards/ProfileQrCard';
@@ -113,6 +114,9 @@ export default function UnifiedClientDashboard({
 
   // Controlled editor fields for live side-by-side preview
   const [fullName, setFullName] = useState(selectedCard?.business_card?.full_name || '');
+  const [profileLabel, setProfileLabel] = useState(
+    selectedCard?.business_card?.profile_label || selectedSocials.profile_label || ''
+  );
   const [jobTitle, setJobTitle] = useState(selectedCard?.business_card?.job_title || '');
   const [companyField, setCompanyField] = useState(selectedCard?.business_card?.company || '');
   const [bio, setBio] = useState(selectedCard?.business_card?.bio || '');
@@ -194,6 +198,7 @@ export default function UnifiedClientDashboard({
     const found = allManageableCards.find((c) => c.id === id);
     const soc = parseSocialLinks(found?.business_card?.social_links);
     setFullName(found?.business_card?.full_name || '');
+    setProfileLabel(found?.business_card?.profile_label || soc.profile_label || '');
     setJobTitle(found?.business_card?.job_title || '');
     setCompanyField(found?.business_card?.company || '');
     setBio(found?.business_card?.bio || '');
@@ -355,6 +360,7 @@ export default function UnifiedClientDashboard({
 
     const formData = new FormData();
     formData.set('full_name', fullName);
+    formData.set('profile_label', profileLabel);
     formData.set('job_title', jobTitle);
     formData.set('company', companyField);
     formData.set('bio', bio);
@@ -767,6 +773,20 @@ export default function UnifiedClientDashboard({
             </div>
           )}
 
+          {/* Quick Multi-Profile Switcher */}
+          {cards.length > 0 && activeSection !== 'companies' && (
+            <ProfileSwitcherBar
+              profiles={cards}
+              selectedCardId={selectedCard?.id || ''}
+              isSuperAdmin={isSuperAdmin}
+              onSelectProfile={handleCardSelect}
+              onProfilesUpdated={(newId) => {
+                if (newId) setSelectedCardId(newId);
+                router.refresh();
+              }}
+            />
+          )}
+
           {/* Top Bar: Card Selector + Link + Fast Privacy Mode Toggle & Presets (Item 15) */}
           {selectedCard && activeSection !== 'companies' && (
             <div className="kuwi-glass p-4 sm:p-5 rounded-3xl flex flex-col gap-3.5">
@@ -1116,7 +1136,7 @@ export default function UnifiedClientDashboard({
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                        <div className="sm:col-span-2">
+                        <div>
                           <label className="block text-xs font-bold text-[#C8C8D6] mb-1">
                             الاسم الكامل
                           </label>
@@ -1125,6 +1145,19 @@ export default function UnifiedClientDashboard({
                             required
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
+                            className="w-full px-4 py-2.5 text-sm kuwi-input"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">
+                            تصنيف البروفايل (اختياري)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={30}
+                            value={profileLabel}
+                            onChange={(e) => setProfileLabel(e.target.value)}
+                            placeholder="مثال: العمل / شخصي / العيادة"
                             className="w-full px-4 py-2.5 text-sm kuwi-input"
                           />
                         </div>

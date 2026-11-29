@@ -1,6 +1,7 @@
 import type { CardSocialLinks } from '@/types/smart-cards';
 
 export const FREE_DIGITAL_BATCH_NAME = 'FREE_DIGITAL';
+export const MAX_PROFILES_PER_ACCOUNT = 5;
 
 export const LEGACY_FREE_BATCH_NAMES = new Set<string>([
   FREE_DIGITAL_BATCH_NAME,

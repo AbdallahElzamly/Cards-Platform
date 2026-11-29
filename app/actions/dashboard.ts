@@ -555,6 +555,7 @@ export async function updateBusinessCardAction(
       .maybeSingle();
 
     const fullName = (formData.get('full_name')?.toString() || '').trim() || 'صاحب الكارت';
+    const profileLabel = (formData.get('profile_label')?.toString() || '').trim().slice(0, 30);
     const jobTitle = (formData.get('job_title')?.toString() || '').trim();
     const company = (formData.get('company')?.toString() || '').trim();
     const bio = (formData.get('bio')?.toString() || '').trim();
@@ -594,6 +595,9 @@ export async function updateBusinessCardAction(
 
     const mergedSocials: CardSocialLinks = {
       ...prevSocials,
+      profile_label: formData.has('profile_label')
+        ? profileLabel || undefined
+        : prevSocials.profile_label,
       visible_fields: parsedClientSocials.visible_fields ?? prevSocials.visible_fields,
       surface_theme: parsedClientSocials.surface_theme ?? prevSocials.surface_theme,
       privacy_preset: parsedClientSocials.privacy_preset ?? prevSocials.privacy_preset,
@@ -676,13 +680,30 @@ export async function updateBusinessCardAction(
       if (avatarUrlRaw !== undefined) {
         updatePayload.avatar_url = sanitizeAvatarUrl(avatarUrlRaw);
       }
+      if (formData.has('profile_label')) {
+        updatePayload.profile_label = profileLabel || null;
+      }
 
-      const { error } = await supabaseAdmin
+      const updateRes = await supabaseAdmin
         .from('business_cards')
         .update(updatePayload)
         .eq('id', existingBc.id);
 
-      if (error) throw error;
+      if (
+        updateRes.error &&
+        (updateRes.error.code === '42703' ||
+          updateRes.error.code === 'PGRST204' ||
+          updateRes.error.message?.includes('profile_label'))
+      ) {
+        delete updatePayload.profile_label;
+        const fallbackUpdate = await supabaseAdmin
+          .from('business_cards')
+          .update(updatePayload)
+          .eq('id', existingBc.id);
+        if (fallbackUpdate.error) throw fallbackUpdate.error;
+      } else if (updateRes.error) {
+        throw updateRes.error;
+      }
     } else {
       const cleanAscii = fullName
         .toLowerCase()
