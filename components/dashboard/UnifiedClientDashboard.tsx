@@ -38,6 +38,8 @@ import EmailSignatureGenerator from './EmailSignatureGenerator';
 import TeamWorkspacePanel from './TeamWorkspacePanel';
 import LeadsCrmPanel from './LeadsCrmPanel';
 import IntegrationsApiPanel from './IntegrationsApiPanel';
+import BusinessCardOcrScanner from './BusinessCardOcrScanner';
+import AchievementsStrip from './AchievementsStrip';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import {
@@ -1041,6 +1043,12 @@ export default function UnifiedClientDashboard({
 
               {/* Per-Card Analytics (Views, NFC vs QR, Link Clicks, Conversion, Cities, iOS/Android, Period Filter) */}
               <PerCardAnalyticsPanel rawAnalytics={selectedCard.rawAnalytics} />
+
+              <AchievementsStrip
+                cards={allManageableCards}
+                totalScans={totalScans}
+                totalLeads={allCombinedLeads.length}
+              />
             </div>
           )}
 
@@ -1927,6 +1935,9 @@ export default function UnifiedClientDashboard({
           {/* ================= TAB 5: LEADS ================= */}
           {activeSection === 'leads' && (
             <div className="flex flex-col gap-6">
+              {selectedCard && (
+                <BusinessCardOcrScanner key={`ocr-${selectedCard.id}`} cardId={selectedCard.id} />
+              )}
               {selectedCard && (
                 <LeadFollowupPanel
                   key={`followup-${selectedCard.id}`}
