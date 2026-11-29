@@ -171,6 +171,8 @@ export interface BusinessCard {
   created_at: string;
 }
 
+export type LeadStage = 'new' | 'contacted' | 'qualified' | 'won' | 'archived';
+
 export interface CardLead {
   id: string;
   business_card_id: string;
@@ -179,6 +181,79 @@ export interface CardLead {
   visitor_email?: string | null;
   visitor_note: string | null;
   source?: string;
+  tags?: string[];
+  crm_notes?: string | null;
+  lead_score?: number;
+  stage?: LeadStage;
+  created_at: string;
+}
+
+export type TeamRole = 'owner' | 'admin' | 'member' | 'viewer';
+
+export interface TeamMember {
+  id: string;
+  company_id: string;
+  user_id: string | null;
+  member_email: string;
+  member_name: string | null;
+  role: TeamRole;
+  assigned_card_id: string | null;
+  created_at: string;
+}
+
+export interface TeamTemplate {
+  id?: string;
+  company_id: string;
+  template_name: string;
+  surface_theme: CardSurfaceTheme;
+  design_layout: CardDesignLayout;
+  company_display_name: string | null;
+  default_website: string | null;
+  qr_config?: QrCustomConfig;
+  locked_fields: string[];
+  updated_at?: string;
+}
+
+export interface UserWebhook {
+  id: string;
+  name: string;
+  target_url: string;
+  events: string[];
+  is_active: boolean;
+  last_status_code: number | null;
+  last_triggered_at: string | null;
+  created_at: string;
+}
+
+export interface ApiKeySummary {
+  id: string;
+  name: string;
+  key_prefix: string;
+  scopes: string[];
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+export interface AchievementItem {
+  key: string;
+  titleAr: string;
+  descriptionAr: string;
+  unlocked: boolean;
+  progressText: string;
+}
+
+export interface BlogPostRecord {
+  id: string;
+  owner_id?: string | null;
+  card_id?: string | null;
+  slug: string;
+  title: string;
+  excerpt: string;
+  content_markdown: string;
+  category: string;
+  status: 'draft' | 'published';
+  published_at: string | null;
   created_at: string;
 }
 

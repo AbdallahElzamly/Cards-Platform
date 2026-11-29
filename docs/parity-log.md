@@ -316,3 +316,85 @@
   - `npm run build`: passed Next.js 16.4.6 (Turbopack) build including `/api/wallet/[slug]` (exit code 0)
   - Git Push: pushed `feature/competitor-parity` to `origin` (`main` untouched, zero deploys, zero payment/physical product changes).
 
+---
+
+## 11. Phase 3 Governance — 5 Committees × 11 Experts (Teams, CRM + REST API/Webhooks/Zapier, Business-Card OCR, Achievements, SEO, PWA)
+
+### Committee Alpha — Product & UX Strategy (11 Experts)
+1. **Product Lead** — Scopes Phase 3 pillars (11–16): Teams (roles/shared templates/per-member cards/analytics), Light CRM (tags/notes/score 0–100/CSV/webhooks/REST API/Zapier), Business-Card OCR scanner, subtle playful Achievements, accurate SEO pages (`/nfc-compatibility`, `/help`, `/blog`), and PWA upgrade.
+2. **B2B Fleet & HR Strategist** — Designs team RBAC (`owner`/`admin`/`member`/`viewer`) extending existing `companies` fleets without breaking `/org/[slug]`.
+3. **CRM & Growth Lead** — Defines deterministic `0–100` lead scoring (phone validity + email + note intent + traffic source + CRM stage) plus stage funnel (`جديد`, `تم التواصل`, `مهتم`, `مكتمل`, `مؤرشف`).
+4. **Developer Ecosystem Lead** — Designs clean Bearer `kuwi_live_...` API keys, SSRF-safe HMAC-signed outbound webhooks, Zapier Catch Hook & Polling endpoints (`/api/v1/leads`, `/api/v1/cards`, `/api/v1/analytics`), and `docs/api-zapier.md`.
+5. **Networking Capture Lead** — Designs camera/image + pasted-text business-card OCR scanner converting physical paper cards into editable leads cleanly with zero paid SaaS dependency.
+6. **Gamification Restraint Advisor** — Ensures achievements are subtle, non-spammy, collapsible milestone chips on Dashboard `Overview` (never gate or reward reviews).
+7. **Accuracy & Compatibility Officer** — Audits `/nfc-compatibility` to state exact iOS (`XS+` automatic background reading, `7/8/X` Control Center reader) and Android NFC requirements + QR fallback — strictly NEVER claiming "works on any phone".
+8. **Egyptian Arabic Content Strategist** — Authors searchable `/help` FAQ and 4 practical `/blog` guides in clear Egyptian colloquial Arabic with zero ranking promises, zero discounts, and zero physical products.
+9. **Mobile PWA Lead** — Upgrades `manifest.ts` & `public/sw.js` (`kuwi-static-v3`) with RTL app shortcuts and dismissible Dashboard install prompt.
+10. **Information Architect** — Keeps Team controls inside the `companies` tab and API/Webhooks inside the `growth` tab so mobile bottom navigation remains uncluttered.
+11. **Merchant Empathy Reviewer** — Validates every empty state, 44px touch target, and inline Arabic error feedback.
+
+### Committee Beta — UI/UX & Apple HIG Craft (11 Experts)
+1. **Design System Enforcer** — Maintains KUWI dark obsidian/violet/lime tokens, `Thamanyah Sans`, and high-contrast accessible typography.
+2. **Touch Target Inspector** — Guarantees `>= 44px` buttons across team role selectors, CRM stage chips, OCR capture panel, and SEO search inputs.
+3. **CSV & Data Safety Designer** — Formats UTF-8 BOM Arabic Excel CSV downloads with formula-injection protection.
+4. **Subtlety & Restraint Reviewer** — Keeps achievements compact and collapsible without confetti overlays or intrusive popups.
+5. **Compatibility Matrix Designer** — Builds clear scannable iPhone/Android compatibility cards on `/nfc-compatibility` with realistic hardware expectations.
+6. **Help Center UX Lead** — Implements instant client-side category & keyword filtering on `/help`.
+7. **Blog Typographer** — Uses balanced `max-w-3xl` readable measure, clear subheadings, and clean reading rhythm on `/blog/[slug]`.
+8. **RTL & BiDi Engineer** — Enforces `dir="ltr"` on API keys, webhook URLs, HTTP snippets, phone numbers, and CSV headers.
+9. **Mobile 360px QA Designer** — Ensures Team leaderboards, CRM cards, and SEO compatibility tables never overflow horizontally on 360px viewports.
+10. **Motion & Reduced-Transparency Auditor** — Honors `prefers-reduced-motion` across interactive cards and PWA banners.
+11. **Navigation Consistency Reviewer** — Links `/nfc-compatibility`, `/help`, and `/blog` cleanly from `SiteFooter.tsx`.
+
+### Committee Gamma — Architecture, Next.js 16 & Supabase Engineering (11 Experts)
+1. **App Router Architect** — Implements `/api/v1/{cards,leads,analytics}/route.ts`, `/nfc-compatibility`, `/help`, `/blog`, `/blog/[slug]`, `sitemap.ts`, and `robots.ts` on Next.js 16 async `params`.
+2. **Cryptography & Auth Engineer** — Implements `lib/api-keys.ts` (`crypto.randomBytes`, SHA-256 hash stored in `api_keys` — never plaintext) and `lib/webhooks.ts` (HMAC-SHA256 signature headers).
+3. **Edge-Compatible Runtime Engineer** — Ensures all `crypto` usage works cleanly in Next.js server bundles and Cloudflare Workers.
+4. **Teams & RBAC Engineer** — Implements `lib/teams.ts` + `app/actions/teams.ts` enforcing last-owner protection and company-scoped authorization.
+5. **CRM & Lead Scoring Engineer** — Implements `lib/lead-scoring.ts` and `app/actions/crm-api.ts` handling pre-migration fallback gracefully.
+6. **OCR Text Parser Engineer** — Builds `lib/ocr-contact-parser.ts` supporting Arabic/English names, Egyptian `+20`/`01x` mobiles, emails, and job titles + optional `GEMINI_API_KEY` Vision extraction.
+7. **Service Worker & Manifest Engineer** — Upgrades `app/manifest.ts` and `public/sw.js` (`kuwi-static-v3`) caching SEO help/compatibility routes plus `/offline`.
+8. **Postgres & RLS Engineer** — Authors `supabase/migrations/20261204_phase3_teams_crm_api_achievements.sql` enabling RLS on all 6 new tables.
+9. **Rate-Limit Engineer** — Enforces `consumeRateLimit` across all public REST v1 endpoints, webhook test triggers, API key creation, and OCR actions.
+10. **Migration-Lag Engineer** — Preserves graceful `42703`/`42P01`/`PGRST204`/`PGRST205` fallbacks everywhere.
+11. **Automated Test Engineer** — Builds `scripts/verify-phase3-parity.ts` testing RBAC, lead scoring, CSV escaping, API key hashing, SSRF rejection, OCR extraction, achievements, and compliance rules.
+
+### Committee Delta — Red Team: Adversarial Security, Privacy & Edge-Case Audit (11 Experts)
+1. **SSRF & Internal Network Attacker** — Sends `http://127.0.0.1:8080`, `http://169.254.169.254/latest/meta-data`, `http://localhost`, and `http://10.0.0.5` to webhook registration; blocked strictly by `validateWebhookTargetUrl`.
+2. **API Key Leakage Auditor** — Verifies `api_keys` stores ONLY `key_hash` (SHA-256) and `key_prefix`; plaintext key is shown once on creation and never queryable later.
+3. **CSV Formula Injection Attacker** — Injects `=CMD|'/C calc'!A0`, `+SUM(1,2)`, `@import` into visitor names/notes; neutralized via `escapeCsvCell` prefix quoting.
+4. **Privilege Escalation Attacker** — Attempts to add/remove team members or apply templates as a `member` or `viewer` or non-company user; blocked server-side via `canPerformTeamAction` and company ownership verification.
+5. **OCR Payload & Image Abuse Tester** — Tests oversized payloads and malformed base64 images; rejected server-side with strict 3MB/mime validation and rate limits.
+6. **SEO Claim & Phone Compatibility Auditor** — Audits `/nfc-compatibility` and `/blog` to confirm explicit iOS/Android hardware requirements and ZERO occurrences of `"works on any phone"` / `"يشتغل على أي موبايل"`.
+7. **Google & Rating Compliance Auditor** — Verifies zero `GoogleIcon`, zero 5-star imagery, zero review gating, and zero Maps ranking promises across all Phase 3 routes and components.
+8. **Achievement Anti-Gating Auditor** — Confirms achievements only reward digital card usage (views, leads, QR, multi-profile) and never reward review ratings or gating.
+9. **Cross-Tenant API Scope Attacker** — Verifies `/api/v1/*` restricts returned cards/leads/analytics strictly to the `api_keys.owner_id` owning the Bearer token.
+10. **Physical Products & Pricing Guardrail Auditor** — Confirms zero stands/stickers/metal cards/bundles/shop pages and zero payment changes.
+11. **Cloudflare / OpenNext Build Auditor** — Confirms zero native C++ OCR packages breaking Next/Cloudflare compilation.
+
+### Committee Epsilon — Final Judge: Release Gate (11 Experts)
+1. **Chief Product Judge** — Signs off on Phase 3 pillars (11–16).
+2. **Chief Security Judge** — Signs off on SHA-256 API key hashing, SSRF webhook protection, HMAC signing, CSV sanitization, RBAC, and RLS on every table.
+3. **Chief Compliance Judge** — Signs off on accurate `/nfc-compatibility` hardware disclosures and zero forbidden claims/products.
+4. **Chief CRM/API Judge** — Signs off on REST v1 endpoints, Zapier docs, lead scoring `0–100`, and webhook delivery.
+5. **Chief OCR/UX Judge** — Signs off on zero-dependency camera + text OCR scanner with user confirmation before saving.
+6. **Chief SEO/Content Judge** — Signs off on `/nfc-compatibility`, `/help`, `/blog`, `/sitemap.ts`, and `/robots.ts`.
+7. **Chief PWA Judge** — Signs off on `manifest.ts` shortcuts, `kuwi-static-v3` SW, and non-intrusive install banner.
+8. **Chief Static-Analysis Judge** — Signs off on clean `tsc --noEmit` and `eslint`.
+9. **Chief QA Judge** — Signs off on `verify-phase3-parity.ts`, prior regression tests, and `npm run build`.
+10. **Chief Git/PR Judge** — Signs off on atomic commits and push to `origin/feature/competitor-parity`.
+11. **Presiding Chair** — Authorizes seamless transition to Phase 4.
+
+## 12. Phase 3 Decision Matrix (D3.1–D3.8)
+
+| ID | Topic | Chosen Decision | Rejected Alternative | Delta Mitigation | Epsilon Verdict |
+|---|---|---|---|---|---|
+| **D3.1** | Teams & RBAC | `team_members` + `team_templates` scoped to `companies`, 4 roles (`owner`/`admin`/`member`/`viewer`), shared design/QR rollout, team analytics. | Duplicating a separate org model detached from `companies` fleet. | Last-owner guard, server-side role matrix `canPerformTeamAction`, RLS. | **APPROVED** |
+| **D3.2** | Light CRM & Scoring | Tags, notes, stage funnel, deterministic `0–100` score, formula-safe CSV export on `card_leads`. | Unbounded freeform scores or unescaped CSV cells. | Formula injection prefix escaping, `0..100` SQL + TS clamp, owner check. | **APPROVED** |
+| **D3.3** | Outbound Webhooks | SSRF-validated webhook URLs, HMAC-SHA256 `X-KUWI-Signature`, flat Zapier JSON payload + test ping. | Calling arbitrary user URLs without private-IP filtering. | `validateWebhookTargetUrl` blocks localhost/RFC1918/metadata IPs. | **APPROVED** |
+| **D3.4** | Public REST API v1 | `GET /api/v1/cards`, `GET/POST /api/v1/leads`, `GET /api/v1/analytics` authenticated via SHA-256 hashed Bearer tokens + rate limits. | Storing plaintext API keys or querying via cookie-only endpoints. | SHA-256 `key_hash` storage, `consumeRateLimit`, strict `owner_id` scoping. | **APPROVED** |
+| **D3.5** | Business-Card OCR | Pure Arabic/English regex/heuristic parser (`lib/ocr-contact-parser.ts`) + optional Gemini Vision REST extraction + editable preview. | Installing native `tesseract.js`/WASM binaries that break Cloudflare Edge bundles. | Strict 3MB upload cap, rate limits, manual review before saving lead. | **APPROVED** |
+| **D3.6** | Subtle Achievements | Quiet collapsible achievement badges on Dashboard `Overview` driven by `lib/achievements.ts`. | Modal popups or review-linked rewards. | Pure digital-profile milestones only, collapsible state. | **APPROVED** |
+| **D3.7** | Accurate SEO Pages | `/nfc-compatibility` (accurate iOS/Android breakdown + QR backup), `/help` (searchable), `/blog` + `sitemap.ts` + `robots.ts`. | Generic compatibility hype ("works on any phone"). | Explicit iPhone XS+/7-8-X vs Android NFC section + compliance scanner check. | **APPROVED** |
+| **D3.8** | PWA Upgrade | RTL manifest shortcuts (`/dashboard`, `/start`, `/free`), SW `kuwi-static-v3`, dismissible install banner. | Blocking splash or aggressive install nags. | Hides automatically when already standalone; honors Apple/Android prompt flows. | **APPROVED** |
+
