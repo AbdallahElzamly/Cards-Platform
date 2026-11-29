@@ -64,6 +64,22 @@ export interface AdminCardSummary extends CardWithDetails {
   leads_count?: number;
 }
 
+export interface AdminAuditLogEntry {
+  id: string;
+  actor_id: string;
+  actor_email: string;
+  action: string;
+  target_type: string;
+  target_ids: string[];
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AdminSchemaReadiness {
+  softDelete: boolean;
+  auditLog: boolean;
+}
+
 const RESERVED_LOYALTY_SLUGS = new Set(['admin', 'api', 'auth', 'dashboard', 'login']);
 
 function normalizeUrl(raw: string | null | undefined): string | undefined {
@@ -986,14 +1002,343 @@ export async function generateLoyaltyTableCardsAction(
   }
 }
 
+function isMissingSchemaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string };
+  return (
+    e.code === '42703' ||
+    e.code === '42P01' ||
+    e.code === 'PGRST204' ||
+    e.code === 'PGRST205' ||
+    Boolean(e.message?.includes('deleted_at') || e.message?.includes('admin_audit_logs'))
+  );
+}
+
+async function writeAdminAuditLog(params: {
+  actorId: string;
+  actorEmail: string;
+  action: string;
+  targetIds: string[];
+  metadata?: Record<string, unknown>;
+}): Promise<void> {
+  try {
+    const { error } = await supabaseAdmin.from('admin_audit_logs').insert({
+      actor_id: params.actorId,
+      actor_email: params.actorEmail,
+      action: params.action,
+      target_type: 'card',
+      target_ids: params.targetIds,
+      metadata: params.metadata || {},
+    });
+    if (error && !isMissingSchemaError(error)) {
+      console.error('writeAdminAuditLog error:', error);
+    }
+  } catch (err) {
+    console.error('writeAdminAuditLog unexpected error:', err);
+  }
+}
+
+function normalizeCardIds(rawIds: string[]): string[] {
+  return Array.from(
+    new Set(
+      (rawIds || [])
+        .map((id) => (typeof id === 'string' ? id.trim() : ''))
+        .filter((id) => /^[0-9a-f-]{36}$/i.test(id))
+    )
+  ).slice(0, 200);
+}
+
+async function fetchAllCardsChunked(): Promise<Card[]> {
+  const all: Card[] = [];
+  const chunkSize = 1000;
+  for (let page = 0; page < 20; page++) {
+    const from = page * chunkSize;
+    const to = from + chunkSize - 1;
+    const { data, error } = await supabaseAdmin
+      .from('cards')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .range(from, to);
+    if (error) throw error;
+    const batch = (data || []) as Card[];
+    all.push(...batch);
+    if (batch.length < chunkSize) break;
+  }
+  return all;
+}
+
+export async function softDeleteCardsAction(
+  cardIds: string[],
+  reason?: string
+): Promise<{
+  success: boolean;
+  error?: string;
+  deletedCount?: number;
+  deletedIds?: string[];
+  codes?: string[];
+}> {
+  const adminUser = await getAdminUser();
+  if (!adminUser || !adminUser.email) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  const cleanIds = normalizeCardIds(cardIds);
+  if (cleanIds.length === 0) {
+    return { success: false, error: 'لم يتم تحديد كروت صالحة للحذف.' };
+  }
+
+  try {
+    const { data: targetRows, error: lookupErr } = await supabaseAdmin
+      .from('cards')
+      .select('*')
+      .in('id', cleanIds);
+
+    if (lookupErr) throw lookupErr;
+
+    const activeTargets = ((targetRows || []) as Card[]).filter((c) => !c.deleted_at);
+    if (activeTargets.length === 0) {
+      return { success: false, error: 'الكروت المحددة غير موجودة أو محذوفة بالفعل.' };
+    }
+
+    const activeIds = activeTargets.map((c) => c.id);
+    const codes = activeTargets.map((c) => c.code);
+    const nowIso = new Date().toISOString();
+
+    const { error: updateErr } = await supabaseAdmin
+      .from('cards')
+      .update({
+        deleted_at: nowIso,
+        deleted_by: adminUser.id,
+      })
+      .in('id', activeIds);
+
+    if (updateErr) {
+      if (isMissingSchemaError(updateErr)) {
+        return {
+          success: false,
+          error:
+            'قاعدة البيانات تحتاج تشغيل ملف الهجرة supabase/migrations/20261202_admin_soft_delete_and_audit.sql لتفعيل سلة المحذوفات وسجل التدقيق.',
+        };
+      }
+      throw updateErr;
+    }
+
+    const { data: bcRows } = await supabaseAdmin
+      .from('business_cards')
+      .select('slug')
+      .in('card_id', activeIds);
+
+    await writeAdminAuditLog({
+      actorId: adminUser.id,
+      actorEmail: adminUser.email,
+      action: activeIds.length > 1 ? 'card.bulk_soft_delete' : 'card.soft_delete',
+      targetIds: activeIds,
+      metadata: {
+        codes,
+        reason: (reason || '').trim().slice(0, 200) || null,
+        had_owners: activeTargets.filter((c) => Boolean(c.owner_id)).length,
+      },
+    });
+
+    revalidatePath('/admin');
+    revalidatePath('/dashboard');
+    for (const code of codes) {
+      revalidatePath(`/q/${code}`);
+    }
+    for (const bc of (bcRows || []) as Array<{ slug: string }>) {
+      if (bc.slug) revalidatePath(`/c/${bc.slug}`);
+    }
+
+    return {
+      success: true,
+      deletedCount: activeIds.length,
+      deletedIds: activeIds,
+      codes,
+    };
+  } catch (err: unknown) {
+    console.error('softDeleteCardsAction error:', err);
+    if (isMissingSchemaError(err)) {
+      return {
+        success: false,
+        error:
+          'قاعدة البيانات تحتاج تشغيل ملف الهجرة supabase/migrations/20261202_admin_soft_delete_and_audit.sql أولاً.',
+      };
+    }
+    return { success: false, error: getErrMsg(err, 'تعذر نقل الكروت لسلة المحذوفات.') };
+  }
+}
+
+export async function restoreCardsAction(
+  cardIds: string[]
+): Promise<{ success: boolean; error?: string; restoredCount?: number }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser || !adminUser.email) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  const cleanIds = normalizeCardIds(cardIds);
+  if (cleanIds.length === 0) {
+    return { success: false, error: 'لم يتم تحديد كروت صالحة للاستعادة.' };
+  }
+
+  try {
+    const { data: targetRows, error: lookupErr } = await supabaseAdmin
+      .from('cards')
+      .select('*')
+      .in('id', cleanIds);
+
+    if (lookupErr) throw lookupErr;
+
+    const trashedTargets = ((targetRows || []) as Card[]).filter((c) => Boolean(c.deleted_at));
+    if (trashedTargets.length === 0) {
+      return { success: false, error: 'لا توجد كروت محذوفة ضمن التحديد للاستعادة.' };
+    }
+
+    const restoreIds = trashedTargets.map((c) => c.id);
+    const codes = trashedTargets.map((c) => c.code);
+
+    const { error: restoreErr } = await supabaseAdmin
+      .from('cards')
+      .update({
+        deleted_at: null,
+        deleted_by: null,
+      })
+      .in('id', restoreIds);
+
+    if (restoreErr) {
+      if (isMissingSchemaError(restoreErr)) {
+        return {
+          success: false,
+          error:
+            'قاعدة البيانات تحتاج تشغيل ملف الهجرة supabase/migrations/20261202_admin_soft_delete_and_audit.sql.',
+        };
+      }
+      throw restoreErr;
+    }
+
+    const { data: bcRows } = await supabaseAdmin
+      .from('business_cards')
+      .select('slug')
+      .in('card_id', restoreIds);
+
+    await writeAdminAuditLog({
+      actorId: adminUser.id,
+      actorEmail: adminUser.email,
+      action: restoreIds.length > 1 ? 'card.bulk_restore' : 'card.restore',
+      targetIds: restoreIds,
+      metadata: { codes },
+    });
+
+    revalidatePath('/admin');
+    revalidatePath('/dashboard');
+    for (const code of codes) {
+      revalidatePath(`/q/${code}`);
+    }
+    for (const bc of (bcRows || []) as Array<{ slug: string }>) {
+      if (bc.slug) revalidatePath(`/c/${bc.slug}`);
+    }
+
+    return { success: true, restoredCount: restoreIds.length };
+  } catch (err: unknown) {
+    console.error('restoreCardsAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر استعادة الكروت.') };
+  }
+}
+
+export async function permanentlyDeleteCardsAction(
+  cardIds: string[]
+): Promise<{ success: boolean; error?: string; purgedCount?: number }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser || !adminUser.email) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  const cleanIds = normalizeCardIds(cardIds);
+  if (cleanIds.length === 0) {
+    return { success: false, error: 'لم يتم تحديد كروت صالحة للحذف النهائي.' };
+  }
+
+  try {
+    const { data: trashedRows, error: lookupErr } = await supabaseAdmin
+      .from('cards')
+      .select('*')
+      .in('id', cleanIds)
+      .not('deleted_at', 'is', null);
+
+    if (lookupErr) {
+      if (isMissingSchemaError(lookupErr)) {
+        return {
+          success: false,
+          error:
+            'قاعدة البيانات تحتاج تشغيل ملف الهجرة supabase/migrations/20261202_admin_soft_delete_and_audit.sql.',
+        };
+      }
+      throw lookupErr;
+    }
+
+    const purgeTargets = (trashedRows || []) as Card[];
+    if (purgeTargets.length === 0) {
+      return {
+        success: false,
+        error: 'الحذف النهائي مسموح فقط للكروت الموجودة في سلة المحذوفات.',
+      };
+    }
+
+    const purgeIds = purgeTargets.map((c) => c.id);
+    const codes = purgeTargets.map((c) => c.code);
+
+    const { data: bcRows } = await supabaseAdmin
+      .from('business_cards')
+      .select('slug')
+      .in('card_id', purgeIds);
+
+    await writeAdminAuditLog({
+      actorId: adminUser.id,
+      actorEmail: adminUser.email,
+      action: purgeIds.length > 1 ? 'card.bulk_permanent_delete' : 'card.permanent_delete',
+      targetIds: purgeIds,
+      metadata: {
+        codes,
+        products: purgeTargets.map((c) => c.product),
+        had_owners: purgeTargets.filter((c) => Boolean(c.owner_id)).length,
+      },
+    });
+
+    const { error: deleteErr } = await supabaseAdmin
+      .from('cards')
+      .delete()
+      .in('id', purgeIds)
+      .not('deleted_at', 'is', null);
+
+    if (deleteErr) throw deleteErr;
+
+    revalidatePath('/admin');
+    revalidatePath('/dashboard');
+    for (const code of codes) {
+      revalidatePath(`/q/${code}`);
+    }
+    for (const bc of (bcRows || []) as Array<{ slug: string }>) {
+      if (bc.slug) revalidatePath(`/c/${bc.slug}`);
+    }
+
+    return { success: true, purgedCount: purgeIds.length };
+  } catch (err: unknown) {
+    console.error('permanentlyDeleteCardsAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر الحذف النهائي للكروت.') };
+  }
+}
+
 export async function getAdminDashboardData(): Promise<{
   isAdmin: boolean;
   adminEmail: string;
   cards: AdminCardSummary[];
+  trashedCards: AdminCardSummary[];
   batches: string[];
   companies: Company[];
   loyaltyPrograms: AdminLoyaltyProgramSummary[];
+  auditLogs: AdminAuditLogEntry[];
   stats: AdminPlatformStats;
+  schemaReady: AdminSchemaReadiness;
 }> {
   const emptyStats: AdminPlatformStats = {
     totalLoyaltyPrograms: 0,
@@ -1011,6 +1356,7 @@ export async function getAdminDashboardData(): Promise<{
     totalScans: 0,
     totalLeads: 0,
   };
+  const defaultSchema: AdminSchemaReadiness = { softDelete: false, auditLog: false };
 
   const adminUser = await getAdminUser();
   if (!adminUser) {
@@ -1018,16 +1364,21 @@ export async function getAdminDashboardData(): Promise<{
       isAdmin: false,
       adminEmail: '',
       cards: [],
+      trashedCards: [],
       batches: [],
       companies: [],
       loyaltyPrograms: [],
+      auditLogs: [],
       stats: emptyStats,
+      schemaReady: defaultSchema,
     };
   }
 
   try {
     const [
-      { data: cards },
+      cards,
+      softDeleteProbe,
+      auditLogsRes,
       { data: businessCards },
       { data: companies },
       { data: scans },
@@ -1037,7 +1388,13 @@ export async function getAdminDashboardData(): Promise<{
       { data: loyaltyVisits },
       { data: loyaltyVouchers },
     ] = await Promise.all([
-      supabaseAdmin.from('cards').select('*').order('created_at', { ascending: false }).limit(500),
+      fetchAllCardsChunked(),
+      supabaseAdmin.from('cards').select('deleted_at').limit(1),
+      supabaseAdmin
+        .from('admin_audit_logs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(30),
       supabaseAdmin.from('business_cards').select('*'),
       supabaseAdmin.from('companies').select('*').order('created_at', { ascending: false }),
       supabaseAdmin.from('scans').select('card_id'),
@@ -1052,6 +1409,14 @@ export async function getAdminDashboardData(): Promise<{
       supabaseAdmin.from('loyalty_visits').select('program_id, created_at'),
       supabaseAdmin.from('loyalty_vouchers').select('program_id, status'),
     ]);
+
+    const schemaReady: AdminSchemaReadiness = {
+      softDelete: !softDeleteProbe.error,
+      auditLog: !auditLogsRes.error,
+    };
+    const auditLogs = schemaReady.auditLog
+      ? ((auditLogsRes.data || []) as AdminAuditLogEntry[])
+      : [];
 
     const emailByUserId = new Map<string, string>();
     try {
@@ -1080,8 +1445,8 @@ export async function getAdminDashboardData(): Promise<{
       leadCountsByBcId.set(l.business_card_id, (leadCountsByBcId.get(l.business_card_id) || 0) + 1);
     }
 
-    const typedCards = (cards || []) as Card[];
-    const enrichedCards: AdminCardSummary[] = typedCards.map((c) => {
+    const typedCardsAll = cards || [];
+    const enrichedAll: AdminCardSummary[] = typedCardsAll.map((c) => {
       const bc = bcByCardId.get(c.id) || null;
       return {
         ...c,
@@ -1092,8 +1457,12 @@ export async function getAdminDashboardData(): Promise<{
       };
     });
 
+    const enrichedCards = enrichedAll.filter((c) => !c.deleted_at);
+    const trashedCards = enrichedAll.filter((c) => Boolean(c.deleted_at));
+    const typedCards = typedCardsAll.filter((c) => !c.deleted_at);
+
     const batches = Array.from(
-      new Set(typedCards.map((c) => c.batch_name).filter(Boolean))
+      new Set(typedCardsAll.map((c) => c.batch_name).filter(Boolean))
     ) as string[];
 
     const typedCompanies = (companies || []) as Company[];
@@ -1206,10 +1575,13 @@ export async function getAdminDashboardData(): Promise<{
       isAdmin: true,
       adminEmail: adminUser.email || '',
       cards: enrichedCards,
+      trashedCards,
       batches,
       companies: typedCompanies,
       loyaltyPrograms,
+      auditLogs,
       stats,
+      schemaReady,
     };
   } catch (err) {
     console.error('getAdminDashboardData error:', err);
@@ -1217,10 +1589,13 @@ export async function getAdminDashboardData(): Promise<{
       isAdmin: true,
       adminEmail: adminUser.email || '',
       cards: [],
+      trashedCards: [],
       batches: [],
       companies: [],
       loyaltyPrograms: [],
+      auditLogs: [],
       stats: emptyStats,
+      schemaReady: defaultSchema,
     };
   }
 }
