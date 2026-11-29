@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getServerSupabaseEnv } from '@/lib/env';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
 import { normalizeTrafficSource, recordCardScan } from '@/lib/record-scan';
+import { isFreeDigitalProfile } from '@/lib/free-profile';
 import { BusinessCard, parseSocialLinks } from '@/types/smart-cards';
 import SmartBusinessCardClient from '@/components/cards/SmartBusinessCardClient';
 
@@ -75,14 +76,35 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
   }
 
   // 2. Fetch parent card ownership & check current viewer auth (to exclude owner & logged-in users from visits)
-  let parentCard: { id: string; owner_id: string | null; status: string } | null = null;
+  let parentCard: {
+    id: string;
+    owner_id: string | null;
+    status: string;
+    batch_name?: string | null;
+    is_free_profile?: boolean | null;
+  } | null = null;
   if (card.card_id) {
-    const { data: pCard } = await supabaseAdmin
+    const pCardAttempt = await supabaseAdmin
       .from('cards')
-      .select('id, owner_id, status')
+      .select('id, owner_id, status, batch_name, is_free_profile')
       .eq('id', card.card_id)
       .maybeSingle();
-    parentCard = pCard;
+
+    if (
+      pCardAttempt.error &&
+      (pCardAttempt.error.code === '42703' ||
+        pCardAttempt.error.code === 'PGRST204' ||
+        pCardAttempt.error.message?.includes('is_free_profile'))
+    ) {
+      const pCardFallback = await supabaseAdmin
+        .from('cards')
+        .select('id, owner_id, status, batch_name')
+        .eq('id', card.card_id)
+        .maybeSingle();
+      parentCard = pCardFallback.data;
+    } else {
+      parentCard = pCardAttempt.data;
+    }
   }
 
   let isAuthenticated = false;
@@ -122,6 +144,7 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
   }
 
   const cardSocials = parseSocialLinks(card.social_links);
+  const isFreeProfile = isFreeDigitalProfile(parentCard, cardSocials);
   const isLost =
     parentCard?.status === 'lost' ||
     Boolean(cardSocials.lost_mode) ||
@@ -132,6 +155,7 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
       card={card as BusinessCard}
       cardId={card.card_id}
       isOwner={isOwner}
+      isFreeProfile={isFreeProfile}
       isLost={isLost}
       isActivatedJustNow={sp.activated === '1'}
       leadSource={source}

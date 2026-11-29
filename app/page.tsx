@@ -25,8 +25,8 @@ export const dynamic = 'force-dynamic';
 export default async function Home() {
   const isAuthenticated = await getIsAuthenticated();
 
-  const heroCtaHref = isAuthenticated ? '/dashboard' : '/auth/login?mode=signup';
-  const heroCtaLabel = isAuthenticated ? 'افتح لوحة التحكم' : 'ابدأ بطاقتك مجاناً';
+  const heroCtaHref = isAuthenticated ? '/dashboard' : '/free';
+  const heroCtaLabel = isAuthenticated ? 'افتح لوحة التحكم' : 'اعمل بروفايلك المجاني';
 
   const audienceSolutions = [
     {

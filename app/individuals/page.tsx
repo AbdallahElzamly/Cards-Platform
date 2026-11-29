@@ -84,8 +84,8 @@ export default async function IndividualsLandingPage() {
       <SiteNavbar
         activePath="/individuals"
         isAuthenticated={isAuthenticated}
-        ctaHref={isAuthenticated ? '/dashboard' : '/auth/login?mode=signup'}
-        ctaLabel={isAuthenticated ? 'لوحة التحكم' : 'ابدأ بطاقتك مجاناً'}
+        ctaHref={isAuthenticated ? '/dashboard' : '/free'}
+        ctaLabel={isAuthenticated ? 'لوحة التحكم' : 'اعمل بروفايلك المجاني'}
       />
 
       <main>
@@ -121,8 +121,8 @@ export default async function IndividualsLandingPage() {
                 <span className="px-2.5 py-1 rounded-full bg-[#7C3AED]/25 text-[#C8FF2E] font-bold">
                   نموذج تجريبي (Demo)
                 </span>
-                <Link href="/auth/login?mode=signup" className="text-[#C8FF2E] underline font-bold min-h-[44px] inline-flex items-center">
-                  جرّب تصمّم بطاقتك مجاناً ↗
+                <Link href="/free" className="text-[#C8FF2E] underline font-bold min-h-[44px] inline-flex items-center">
+                  اعمل بروفايلك المجاني ↗
                 </Link>
               </div>
               <div className="text-center py-2">

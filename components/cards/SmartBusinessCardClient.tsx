@@ -14,11 +14,13 @@ import { submitCardLeadAction } from '@/app/actions/leads';
 import { updateCardPrivacyAction } from '@/app/actions/dashboard';
 import { validateSafeExternalUrl } from '@/lib/url-safety';
 import CardPwaRegistrar from '@/components/cards/CardPwaRegistrar';
+import OrderCardModal from '@/components/cards/OrderCardModal';
 import {
   ArrowUpLeftIcon,
   CheckIcon,
   CloseIcon,
   CopyIcon,
+  CreditCardIcon,
   DownloadIcon,
   EyeIcon,
   FacebookIcon,
@@ -45,6 +47,7 @@ interface SmartBusinessCardClientProps {
   card: BusinessCard;
   cardId?: string;
   isOwner?: boolean;
+  isFreeProfile?: boolean;
   isLost?: boolean;
   isActivatedJustNow?: boolean;
   leadSource?: string;
@@ -197,6 +200,7 @@ function SmartBusinessCardInner({
   card,
   cardId,
   isOwner = false,
+  isFreeProfile = false,
   isLost: isLostProp = false,
   isActivatedJustNow = false,
   leadSource = 'direct',
@@ -234,6 +238,7 @@ function SmartBusinessCardInner({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [offlineReady, setOfflineReady] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -732,6 +737,8 @@ function SmartBusinessCardInner({
             <span>
               {isOffline
                 ? 'بدون نت'
+                : isFreeProfile
+                ? 'KUWI • بروفايل مجاني'
                 : offlineReady
                 ? 'KUWI NFC • شغال بدون نت'
                 : 'KUWI NFC'}
@@ -1115,13 +1122,57 @@ function SmartBusinessCardInner({
         )}
 
         {/* Footer */}
-        <footer className="pt-1 flex items-center justify-between text-xs">
-          <span className={palette.textMuted}>مدعوم بواسطة KUWI</span>
-          <Link href="/" className={`${palette.textSecondary} hover:underline font-bold`}>
-            احصل على كارتك الذكي
-          </Link>
-        </footer>
+        {isFreeProfile ? (
+          <footer className="pt-2 border-t border-white/10 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 min-w-0">
+                <span className="w-6 h-6 rounded-lg bg-[#C8FF2E] text-[#0B0B0F] font-black text-xs flex items-center justify-center shrink-0">
+                  K
+                </span>
+                <span className={`text-xs font-bold truncate ${palette.textSecondary}`}>
+                  بروفايل مجاني من KUWI
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setOrderModalOpen(true)}
+                className="min-h-[44px] px-4 py-2 kuwi-cta-lime rounded-xl text-xs inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <CreditCardIcon size={15} />
+                <span>اطلب كارتك</span>
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px]">
+              <span className={palette.textMuted}>اعمل صفحتك الرقمية في دقيقة</span>
+              <Link href="/free" className={`${palette.textSecondary} hover:underline font-bold py-1`}>
+                اعمل بروفايلك المجاني ←
+              </Link>
+            </div>
+          </footer>
+        ) : (
+          <footer className="pt-1 flex items-center justify-between text-xs">
+            <span className={palette.textMuted}>مدعوم بواسطة KUWI</span>
+            <Link href="/free" className={`${palette.textSecondary} hover:underline font-bold`}>
+              اعمل بروفايلك المجاني
+            </Link>
+          </footer>
+        )}
       </main>
+
+      {isFreeProfile && (
+        <OrderCardModal
+          open={orderModalOpen}
+          onClose={() => setOrderModalOpen(false)}
+          sourceCardId={cardId}
+          sourceSlug={card.slug}
+          sourceSurface="public_profile"
+          defaultName={isOwner ? card.full_name : ''}
+          defaultPhone={isOwner ? card.whatsapp || card.phone || '' : ''}
+          isOwner={isOwner}
+        />
+      )}
 
       {/* QR Modal */}
       {qrModalOpen && (

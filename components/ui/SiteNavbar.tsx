@@ -26,8 +26,8 @@ export default function SiteNavbar({
 }: SiteNavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const primaryHref = ctaHref || (isAuthenticated ? '/dashboard' : '/auth/login?mode=signup');
-  const primaryText = ctaLabel || (isAuthenticated ? 'لوحة التحكم' : 'ابدأ بطاقتك مجاناً');
+  const primaryHref = ctaHref || (isAuthenticated ? '/dashboard' : '/free');
+  const primaryText = ctaLabel || (isAuthenticated ? 'لوحة التحكم' : 'اعمل بروفايلك المجاني');
   const isAnchor = primaryHref.startsWith('#');
 
   return (

@@ -20,6 +20,7 @@ const PRODUCT_LINKS = [
 
 const MARKETING_AND_LEGAL_ROUTES = new Set([
   '/',
+  '/free',
   '/individuals',
   '/business',
   '/restaurants',
