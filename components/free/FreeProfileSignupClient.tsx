@@ -41,6 +41,7 @@ export default function FreeProfileSignupClient({
   const [phone, setPhone] = useState('');
   const [website, setWebsite] = useState('');
   const [instagram, setInstagram] = useState('');
+  const [googleReviewUrl, setGoogleReviewUrl] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [hpField, setHpField] = useState('');
@@ -94,6 +95,7 @@ export default function FreeProfileSignupClient({
         whatsapp: phone,
         website,
         instagram,
+        googleReviewUrl,
         email: isAuthenticated ? undefined : email,
         password: isAuthenticated ? undefined : password,
         bCheck: hpField,
@@ -219,10 +221,18 @@ export default function FreeProfileSignupClient({
             {/* Left/Top: 1-Screen Signup Form */}
             <section className="lg:col-span-7 kuwi-glass rounded-3xl p-5 sm:p-8 flex flex-col gap-5">
               <div>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C3AED]/20 border border-[#7C3AED]/45 text-[#C8FF2E] text-xs font-bold mb-3">
-                  <SparklesIcon size={14} />
-                  <span>مجاني بالكامل • رابط جاهز في دقيقة</span>
-                </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C3AED]/20 border border-[#7C3AED]/45 text-[#C8FF2E] text-xs font-bold">
+                    <SparklesIcon size={14} />
+                    <span>مجاني بالكامل • رابط جاهز في دقيقة</span>
+                  </span>
+                  <Link
+                    href="/start"
+                    className="min-h-[36px] px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-bold text-[#C8FF2E] hover:bg-white/10 inline-flex items-center"
+                  >
+                    إعداد سريع في 30 ثانية ←
+                  </Link>
+                </div>
                 <h1 className="text-2xl sm:text-4xl font-black text-white leading-tight" style={{ textWrap: 'balance' }}>
                   اعمل بروفايلك المجاني على KUWI
                 </h1>
@@ -359,6 +369,21 @@ export default function FreeProfileSignupClient({
                       className="w-full px-3.5 py-3 text-base sm:text-sm font-mono text-left kuwi-input"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label htmlFor="free-google-review" className="block text-xs font-medium text-[#C8C8D6] mb-1.5">
+                    رابط تقييمات جوجل (اختياري للمحلات والعيادات)
+                  </label>
+                  <input
+                    id="free-google-review"
+                    type="url"
+                    dir="ltr"
+                    value={googleReviewUrl}
+                    onChange={(e) => setGoogleReviewUrl(e.target.value)}
+                    placeholder="https://g.page/r/..."
+                    className="w-full px-3.5 py-3 text-base sm:text-sm font-mono text-left kuwi-input"
+                  />
                 </div>
 
                 {isAuthenticated ? (

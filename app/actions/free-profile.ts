@@ -31,6 +31,8 @@ export interface CreateFreeProfilePayload {
   website?: string;
   linkedin?: string;
   instagram?: string;
+  googleReviewUrl?: string;
+  profileLabel?: string;
   email?: string;
   password?: string;
   bCheck?: string;
@@ -174,6 +176,20 @@ export async function createFreeDigitalProfileAction(
     const website = normalizeOptionalSocial(payload.website) || null;
     const linkedin = normalizeOptionalSocial(payload.linkedin, 'linkedin');
     const instagram = normalizeOptionalSocial(payload.instagram, 'instagram');
+    const profileLabel = (payload.profileLabel || '').trim().slice(0, 30) || null;
+
+    let googleReviewUrl: string | null = null;
+    if (payload.googleReviewUrl && payload.googleReviewUrl.trim()) {
+      const reviewCheck = validateSafeExternalUrl(payload.googleReviewUrl);
+      if (!reviewCheck.ok) {
+        return {
+          success: false,
+          errorCode: 'VALIDATION',
+          error: `رابط تقييم جوجل غير صالح: ${reviewCheck.error}`,
+        };
+      }
+      googleReviewUrl = reviewCheck.url;
+    }
 
     const supabase = await createSupabaseServerClient();
     const admin = getSupabaseAdmin();
@@ -368,9 +384,12 @@ export async function createFreeDigitalProfileAction(
       is_free_profile: true,
       linkedin,
       instagram,
+      google_review_url: googleReviewUrl || undefined,
+      profile_label: profileLabel || undefined,
+      is_primary: true,
     };
 
-    const { error: bcErr } = await admin.from('business_cards').insert({
+    const baseBcInsert = {
       card_id: createdCard.id,
       slug,
       full_name: fullName,
@@ -383,7 +402,29 @@ export async function createFreeDigitalProfileAction(
       theme_color: '#0B0B0F',
       social_links: socialLinks,
       is_active: true,
+    };
+
+    let bcErr: { code?: string; message?: string } | null = null;
+    const withNewCols = await admin.from('business_cards').insert({
+      ...baseBcInsert,
+      google_review_url: googleReviewUrl,
+      profile_label: profileLabel,
+      is_primary: true,
     });
+
+    if (
+      withNewCols.error &&
+      (withNewCols.error.code === '42703' ||
+        withNewCols.error.code === 'PGRST204' ||
+        withNewCols.error.message?.includes('profile_label') ||
+        withNewCols.error.message?.includes('is_primary') ||
+        withNewCols.error.message?.includes('google_review_url'))
+    ) {
+      const fallbackBc = await admin.from('business_cards').insert(baseBcInsert);
+      bcErr = fallbackBc.error;
+    } else {
+      bcErr = withNewCols.error;
+    }
 
     if (bcErr) {
       await admin.from('cards').delete().eq('id', createdCard.id);
