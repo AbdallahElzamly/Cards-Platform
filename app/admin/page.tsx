@@ -3,13 +3,14 @@ import Link from 'next/link';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getServerSupabaseEnv } from '@/lib/env';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
+import { parseAdminCardsSearchParams } from '@/lib/admin-cards-query';
 import { getAdminDashboardData } from '@/app/actions/admin';
 import AdminBatchDashboard from '@/components/admin/AdminBatchDashboard';
 
 export const dynamic = 'force-dynamic';
 
 interface AdminPageProps {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export default async function AdminPage({ searchParams }: AdminPageProps) {
@@ -88,21 +89,24 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
     );
   }
 
-  const [params, dashboardData] = await Promise.all([searchParams, getAdminDashboardData()]);
+  const rawSearch = await searchParams;
+  const parsedQuery = parseAdminCardsSearchParams(rawSearch);
+  const dashboardData = await getAdminDashboardData(parsedQuery);
 
   return (
     <Suspense fallback={<div className="min-h-screen kuwi-ambient-bg" />}>
       <AdminBatchDashboard
-        cards={dashboardData.cards}
-        trashedCards={dashboardData.trashedCards}
+        initialCardsPage={dashboardData.initialCardsPage}
+        initialAnalytics={dashboardData.initialAnalytics}
         batches={dashboardData.batches}
         companies={dashboardData.companies}
+        companyCardCounts={dashboardData.companyCardCounts}
         loyaltyPrograms={dashboardData.loyaltyPrograms}
         auditLogs={dashboardData.auditLogs}
         stats={dashboardData.stats}
         schemaReady={dashboardData.schemaReady}
         adminEmail={dashboardData.adminEmail || userEmail}
-        initialTab={params.tab}
+        initialTab={parsedQuery.tab}
       />
     </Suspense>
   );
