@@ -4,7 +4,6 @@ import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
-  CardAnalyticsData,
   CardStatus,
   CardSurfaceTheme,
   CardWithDetails,
@@ -26,13 +25,9 @@ import { merchantSignOutAction } from '@/app/actions/auth';
 import { compressAvatarImage } from '@/lib/image-compress';
 import { isFreeDigitalProfile } from '@/lib/free-profile';
 import IndividualOnboardingWizard from './IndividualOnboardingWizard';
+import PerCardAnalyticsPanel from './PerCardAnalyticsPanel';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
-import {
-  GlossyBarChart,
-  GlossyDonutChart,
-  GlossyLineChart,
-} from '@/components/charts/GlossyCharts';
 import {
   ArrowUpLeftIcon,
   BuildingIcon,
@@ -81,27 +76,6 @@ const PRIVACY_FIELD_ITEMS: Array<{ key: string; label: string }> = [
   { key: 'google_review_url', label: 'رابط تقييم جوجل' },
   { key: 'bio', label: 'النبذة التعريفية' },
 ];
-
-const EMPTY_ANALYTICS: CardAnalyticsData = {
-  visits7d: [],
-  visits30d: [],
-  visitsWoW: null,
-  channelTaps: [
-    { key: 'save_contact', label: 'حفظ جهة الاتصال', count: 0, color: '#C8FF2E' },
-    { key: 'whatsapp', label: 'واتساب', count: 0, color: '#34D399' },
-    { key: 'call', label: 'اتصال مباشر', count: 0, color: '#7C3AED' },
-    { key: 'linkedin', label: 'LinkedIn', count: 0, color: '#A78BFA' },
-    { key: 'instagram', label: 'Instagram', count: 0, color: '#F472B6' },
-  ],
-  tapsWoW: null,
-  leadSources: [
-    { key: 'nfc', label: 'لمسة NFC', count: 0, color: '#C8FF2E' },
-    { key: 'qr', label: 'مسح QR', count: 0, color: '#7C3AED' },
-    { key: 'direct', label: 'رابط مباشر', count: 0, color: '#38BDF8' },
-    { key: 'share', label: 'مشاركة', count: 0, color: '#A78BFA' },
-  ],
-  leadsWoW: null,
-};
 
 export default function UnifiedClientDashboard({
   cards,
@@ -572,7 +546,6 @@ export default function UnifiedClientDashboard({
   };
 
   const totalScans = allManageableCards.reduce((acc, c) => acc + (c.scan_count || 0), 0);
-  const selectedAnalytics = selectedCard?.analytics || EMPTY_ANALYTICS;
   const selectedCompany = companies.find((c) => c.id === selectedCompanyId) || companies[0] || null;
   const currentCompanyCards = selectedCompany
     ? fleetCards.filter((c) => c.batch_name === selectedCompany.batch_name)
@@ -989,15 +962,26 @@ export default function UnifiedClientDashboard({
                   </div>
                 </div>
 
-                {/* Visits Line Chart */}
+                {/* Quick Summary & Commercial Review Card */}
                 <div className="xl:col-span-7 flex flex-col gap-5">
-                  <GlossyLineChart
-                    title="زيارات بطاقتك"
-                    subtitle="بدون زياراتك أو البوتات (7 و 30 يوم)"
-                    series7d={selectedAnalytics.visits7d}
-                    series30d={selectedAnalytics.visits30d}
-                    wow={selectedAnalytics.visitsWoW}
-                  />
+                  <div className="kuwi-glass rounded-3xl p-5 flex items-center justify-between gap-4">
+                    <div>
+                      <span className="text-xs text-[#9A9AB0] block">ملخص البطاقة المختارة</span>
+                      <div className="text-lg font-black text-white mt-0.5">
+                        {selectedCard.business_card?.full_name || 'بطاقتي الذكية'}
+                      </div>
+                      <div className="text-xs text-[#C8C8D6] mt-0.5">
+                        إجمالي الزيارات المسجلة: <span className="font-mono font-bold text-[#C8FF2E]">{selectedCard.scan_count || 0}</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection('share_qr')}
+                      className="min-h-[44px] px-4 py-2 kuwi-cta-lime rounded-xl text-xs shrink-0 cursor-pointer"
+                    >
+                      QR & vCard
+                    </button>
+                  </div>
 
                   {showGoogleReviewControls && (
                     <div className="kuwi-glass rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1028,22 +1012,8 @@ export default function UnifiedClientDashboard({
                 </div>
               </div>
 
-              {/* Channel Taps Bar Chart + Lead Sources Donut */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <GlossyBarChart
-                  title="النقرات حسب القناة"
-                  subtitle="الناس ضغطت على إيه في بطاقتك؟"
-                  items={selectedAnalytics.channelTaps}
-                  wow={selectedAnalytics.tapsWoW}
-                />
-                <GlossyDonutChart
-                  title="مصادر العملاء والزيارات"
-                  subtitle="من لمسة NFC ولا مسحة QR ولا رابط؟"
-                  items={selectedAnalytics.leadSources}
-                  wow={selectedAnalytics.leadsWoW}
-                  centerLabel="تفاعل"
-                />
-              </div>
+              {/* Per-Card Analytics (Views, NFC vs QR, Link Clicks, Conversion, Cities, iOS/Android, Period Filter) */}
+              <PerCardAnalyticsPanel rawAnalytics={selectedCard.rawAnalytics} />
             </div>
           )}
 

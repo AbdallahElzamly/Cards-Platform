@@ -94,14 +94,20 @@ export async function recordCardScan(
       } catch {
         city = rawCity;
       }
+      city = city.replace(/[\r\n\t\0<>]/g, '').trim().slice(0, 64) || null;
     }
 
+    const sanitizedCountry = rawCountry
+      ? rawCountry.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 2) || null
+      : null;
+
+    // Never store raw client IPs in scans; only sanitized city/country + device_type + source
     const admin = getSupabaseAdmin();
     const payload = {
       card_id: cardId,
       device_type: detectDeviceType(userAgent),
       city,
-      country: rawCountry,
+      country: sanitizedCountry,
       source,
     };
 
@@ -118,7 +124,7 @@ export async function recordCardScan(
         card_id: cardId,
         device_type: payload.device_type,
         city,
-        country: rawCountry,
+        country: sanitizedCountry,
       });
     }
   } catch (err) {

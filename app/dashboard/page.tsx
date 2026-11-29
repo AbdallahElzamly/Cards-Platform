@@ -44,11 +44,15 @@ interface RawScanRow {
   card_id: string;
   scanned_at: string;
   source?: string | null;
+  device_type?: string | null;
+  city?: string | null;
+  country?: string | null;
 }
 
 interface RawEventRow {
   card_id: string;
   event_type: string;
+  source?: string | null;
   created_at: string;
 }
 
@@ -166,25 +170,25 @@ async function enrichCardsList(rawCards: Card[]): Promise<CardWithDetails[]> {
   if (!rawCards || rawCards.length === 0) return [];
 
   const cardIds = rawCards.map((c) => c.id);
-  const thirtyDaysAgoIso = new Date(Date.now() - 30 * 86400 * 1000).toISOString();
+  const window180dIso = new Date(Date.now() - 180 * 86400 * 1000).toISOString();
 
-  // Fetch business_cards + scans (with fallback if source column not migrated yet)
+  // Fetch business_cards + 180d scans (with fallback if source column not migrated yet)
   const [{ data: businessCards }, scansAttempt] = await Promise.all([
     supabaseAdmin.from('business_cards').select('*').in('card_id', cardIds),
     supabaseAdmin
       .from('scans')
-      .select('card_id, scanned_at, source')
+      .select('card_id, scanned_at, source, device_type, city, country')
       .in('card_id', cardIds)
-      .gte('scanned_at', thirtyDaysAgoIso),
+      .gte('scanned_at', window180dIso),
   ]);
 
   let scansData: RawScanRow[] = (scansAttempt.data || []) as RawScanRow[];
   if (scansAttempt.error) {
     const { data: fallbackScans } = await supabaseAdmin
       .from('scans')
-      .select('card_id, scanned_at')
+      .select('card_id, scanned_at, device_type, city, country')
       .in('card_id', cardIds)
-      .gte('scanned_at', thirtyDaysAgoIso);
+      .gte('scanned_at', window180dIso);
     scansData = (fallbackScans || []) as RawScanRow[];
   }
 
@@ -194,14 +198,14 @@ async function enrichCardsList(rawCards: Card[]): Promise<CardWithDetails[]> {
     .select('card_id')
     .in('card_id', cardIds);
 
-  // Fetch card_events (best effort, safe before migration)
+  // Fetch card_events (180d, best effort, safe before migration)
   let eventsData: RawEventRow[] = [];
   try {
     const { data: evRows, error: evErr } = await supabaseAdmin
       .from('card_events')
-      .select('card_id, event_type, created_at')
+      .select('card_id, event_type, source, created_at')
       .in('card_id', cardIds)
-      .gte('created_at', thirtyDaysAgoIso);
+      .gte('created_at', window180dIso);
     if (!evErr && evRows) {
       eventsData = evRows as RawEventRow[];
     }
@@ -255,6 +259,9 @@ async function enrichCardsList(rawCards: Card[]): Promise<CardWithDetails[]> {
     const cardLeads = bc ? leadsByBcId.get(bc.id) || [] : [];
     const cardScans = scansByCardId.get(card.id) || [];
     const cardEvents = eventsByCardId.get(card.id) || [];
+    const thirtyDaysAgoMs = Date.now() - 30 * 86400 * 1000;
+    const scans30d = cardScans.filter((s) => new Date(s.scanned_at).getTime() >= thirtyDaysAgoMs);
+    const events30d = cardEvents.filter((ev) => new Date(ev.created_at).getTime() >= thirtyDaysAgoMs);
     const effectiveStatus: CardStatus =
       card.status !== 'suspended' && parseSocialLinks(bc?.social_links).lost_mode === true
         ? 'lost'
@@ -265,7 +272,25 @@ async function enrichCardsList(rawCards: Card[]): Promise<CardWithDetails[]> {
       business_card: bc,
       scan_count: scanCountByCardId.get(card.id) || 0,
       leads: cardLeads,
-      analytics: buildAnalyticsForCard(cardScans, cardEvents, cardLeads),
+      analytics: buildAnalyticsForCard(scans30d, events30d, cardLeads),
+      rawAnalytics: {
+        scans: cardScans.map((s) => ({
+          scanned_at: s.scanned_at,
+          source: s.source,
+          device_type: s.device_type,
+          city: s.city,
+          country: s.country,
+        })),
+        events: cardEvents.map((ev) => ({
+          event_type: ev.event_type,
+          source: ev.source,
+          created_at: ev.created_at,
+        })),
+        leads: cardLeads.map((l) => ({
+          created_at: l.created_at,
+          source: l.source,
+        })),
+      },
     };
   });
 }
@@ -317,7 +342,14 @@ export default async function UnifiedDashboardPage({
       .eq('owner_id', user.id)
       .order('created_at', { ascending: false });
 
-    personalCards = await enrichCardsList((personalRawCards || []) as Card[]);
+    personalCards = (await enrichCardsList((personalRawCards || []) as Card[])).sort((a, b) => {
+      const aSoc = parseSocialLinks(a.business_card?.social_links);
+      const bSoc = parseSocialLinks(b.business_card?.social_links);
+      const aPrimary = Boolean(a.business_card?.is_primary || aSoc.is_primary);
+      const bPrimary = Boolean(b.business_card?.is_primary || bSoc.is_primary);
+      if (aPrimary !== bPrimary) return aPrimary ? -1 : 1;
+      return 0;
+    });
 
     let companiesQuery = supabaseAdmin
       .from('companies')
