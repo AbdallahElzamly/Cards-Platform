@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { consumeRateLimit } from '@/lib/rate-limit';
+import { buildCompactVCard, utf8ByteLength } from '@/lib/vcard-compact';
 import { parseSocialLinks } from '@/types/smart-cards';
 
 function escapeVCardText(val: string): string {
@@ -11,13 +13,24 @@ function escapeVCardText(val: string): string {
 }
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
 
-  if (!slug) {
-    return NextResponse.json({ error: 'Slug is required' }, { status: 400 });
+  if (!slug || !/^[a-z0-9-]{2,80}$/i.test(slug)) {
+    return NextResponse.json({ error: 'Invalid slug' }, { status: 400 });
+  }
+
+  const rate = await consumeRateLimit({
+    scope: 'vcard_download_ip',
+    targetId: slug.toLowerCase(),
+    maxRequests: 60,
+    windowSeconds: 600,
+  });
+
+  if (!rate.allowed) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
   }
 
   const { data: card, error } = await supabaseAdmin
@@ -43,6 +56,33 @@ export async function GET(
   const email = card.email && isFieldVisible('email') ? String(card.email).trim() : '';
   const website = card.website && isFieldVisible('website') ? String(card.website).trim() : '';
   const bio = card.bio && isFieldVisible('bio') ? String(card.bio).trim() : '';
+
+  const isCompactMode =
+    request.nextUrl.searchParams.get('compact') === '1' ||
+    request.nextUrl.searchParams.get('format') === 'ntag215';
+
+  if (isCompactMode) {
+    const appOrigin =
+      process.env.NEXT_PUBLIC_APP_URL || request.nextUrl.origin || 'https://kuwi.eg';
+    const compact = buildCompactVCard({
+      fullName: card.full_name || 'KUWI Card',
+      phone: phone || whatsapp || phone2 || null,
+      company: card.company,
+      jobTitle: card.job_title,
+      email: email || null,
+      profileUrl: `${appOrigin}/c/${card.slug}`,
+    });
+
+    return new NextResponse(compact.vcard, {
+      headers: {
+        'Content-Type': 'text/vcard; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${encodeURIComponent(slug)}-ntag215.vcf"`,
+        'X-KUWI-VCard-Mode': 'ntag215',
+        'X-KUWI-VCard-Bytes': String(compact.byteLength),
+        'Cache-Control': 'public, max-age=300',
+      },
+    });
+  }
 
   const linkedin = socials.linkedin && isFieldVisible('linkedin') ? String(socials.linkedin).trim() : '';
   const instagram = socials.instagram && isFieldVisible('instagram') ? String(socials.instagram).trim() : '';
@@ -70,11 +110,14 @@ export async function GET(
   ].filter(Boolean);
 
   const vcard = lines.join('\r\n');
+  const bytes = utf8ByteLength(vcard);
 
   return new NextResponse(vcard, {
     headers: {
       'Content-Type': 'text/vcard; charset=utf-8',
       'Content-Disposition': `attachment; filename="${encodeURIComponent(slug)}.vcf"`,
+      'X-KUWI-VCard-Mode': 'full',
+      'X-KUWI-VCard-Bytes': String(bytes),
     },
   });
 }

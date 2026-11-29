@@ -24,10 +24,12 @@ import {
 import { merchantSignOutAction } from '@/app/actions/auth';
 import { compressAvatarImage } from '@/lib/image-compress';
 import { isFreeDigitalProfile } from '@/lib/free-profile';
+import { buildCompactVCard } from '@/lib/vcard-compact';
 import IndividualOnboardingWizard from './IndividualOnboardingWizard';
 import PerCardAnalyticsPanel from './PerCardAnalyticsPanel';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
+import ProfileQrCard from '@/components/cards/ProfileQrCard';
 import {
   ArrowUpLeftIcon,
   BuildingIcon,
@@ -1711,21 +1713,14 @@ export default function UnifiedClientDashboard({
               <div className="kuwi-glass p-6 sm:p-8 rounded-3xl flex flex-col items-center text-center gap-4 max-w-lg mx-auto w-full">
                 <h2 className="text-lg font-black text-white">رمز الـ QR الخاص ببطاقتك</h2>
                 <p className="text-xs text-[#C8C8D6]">
-                  اعرض الرمز ده لأي حد يمسحه بكاميرا موبايله ويحفظ رقمك فوراً.
+                  اعرض الرمز أو حمّله بصيغة PNG أو SVG للطباعة والمشاركة — شغال حتى بدون إنترنت.
                 </p>
 
-                <div className="p-4 bg-white rounded-2xl">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(
-                      cardPublicUrl
-                    )}`}
-                    alt="Card QR"
-                    width={210}
-                    height={210}
-                    className="rounded-xl"
-                  />
-                </div>
+                <ProfileQrCard
+                  url={cardPublicUrl}
+                  filenameSlug={selectedCard.business_card?.slug || selectedCard.code}
+                  size={210}
+                />
 
                 <div className="w-full flex flex-col gap-2.5 pt-2">
                   <button
@@ -1738,13 +1733,37 @@ export default function UnifiedClientDashboard({
                   </button>
 
                   {selectedCard.business_card?.slug && (
-                    <a
-                      href={`/api/vcard/${selectedCard.business_card.slug}`}
-                      className="w-full min-h-[48px] py-2.5 px-4 kuwi-glass-interactive rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2"
-                    >
-                      <DownloadIcon size={15} />
-                      <span>تجربة تحميل ملف جهة الاتصال (.vcf)</span>
-                    </a>
+                    <>
+                      <a
+                        href={`/api/vcard/${selectedCard.business_card.slug}`}
+                        className="w-full min-h-[48px] py-2.5 px-4 kuwi-glass-interactive rounded-xl text-xs font-bold text-white flex items-center justify-center gap-2"
+                      >
+                        <DownloadIcon size={15} />
+                        <span>تحميل ملف جهة الاتصال الكامل (.vcf)</span>
+                      </a>
+                      <a
+                        href={`/api/vcard/${selectedCard.business_card.slug}?compact=1`}
+                        className="w-full min-h-[48px] py-2.5 px-4 rounded-xl bg-[#7C3AED]/20 border border-[#7C3AED]/45 hover:bg-[#7C3AED]/30 text-xs font-bold text-[#C8FF2E] flex items-center justify-between gap-2 transition"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <DownloadIcon size={15} />
+                          <span>vCard مضغوط لشرائح NTAG215</span>
+                        </span>
+                        <span className="font-mono text-[11px]" dir="ltr">
+                          {
+                            buildCompactVCard({
+                              fullName: selectedCard.business_card.full_name,
+                              phone: selectedCard.business_card.phone || selectedCard.business_card.whatsapp,
+                              company: selectedCard.business_card.company,
+                              jobTitle: selectedCard.business_card.job_title,
+                              email: selectedCard.business_card.email,
+                              profileUrl: cardPublicUrl,
+                            }).byteLength
+                          }{' '}
+                          / 350 B
+                        </span>
+                      </a>
+                    </>
                   )}
                 </div>
               </div>

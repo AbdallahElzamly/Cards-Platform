@@ -13,8 +13,11 @@ import {
 import { submitCardLeadAction } from '@/app/actions/leads';
 import { updateCardPrivacyAction } from '@/app/actions/dashboard';
 import { validateSafeExternalUrl } from '@/lib/url-safety';
+import { buildCompactVCard } from '@/lib/vcard-compact';
 import CardPwaRegistrar from '@/components/cards/CardPwaRegistrar';
 import OrderCardModal from '@/components/cards/OrderCardModal';
+import ProfileQrCard from '@/components/cards/ProfileQrCard';
+import KuwiBrandedLoader from '@/components/ui/KuwiBrandedLoader';
 import {
   ArrowUpLeftIcon,
   CheckIcon,
@@ -550,6 +553,30 @@ function SmartBusinessCardInner({
     },
   ].filter((item) => Boolean(item.url) && isFieldVisible(item.key));
 
+  const handleSaveContactClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    trackChannelEvent('save_contact');
+    if (!isOffline) return;
+
+    e.preventDefault();
+    const compact = buildCompactVCard({
+      fullName: card.full_name,
+      phone: phone1 || (isFieldVisible('whatsapp') ? card.whatsapp : null) || phone2,
+      company: card.company,
+      jobTitle: card.job_title,
+      email: emailVisible ? card.email : null,
+      profileUrl,
+    });
+    const blob = new Blob([compact.vcard], { type: 'text/vcard;charset=utf-8' });
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = `${card.slug}.vcf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
+  };
+
   return (
     <div
       className={`min-h-screen ${palette.pageBg} flex flex-col items-center justify-start pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] px-3 sm:p-6 font-sans antialiased gap-3`}
@@ -810,11 +837,11 @@ function SmartBusinessCardInner({
         <div className="flex flex-col gap-3">
           <a
             href={`/api/vcard/${card.slug}`}
-            onClick={() => trackChannelEvent('save_contact')}
+            onClick={handleSaveContactClick}
             className={`w-full min-h-[54px] py-3.5 px-4 ${palette.primaryBtnBg} ${palette.primaryBtnText} font-bold rounded-2xl text-base flex items-center justify-center gap-2.5 transition active:scale-[0.98]`}
           >
             <DownloadIcon size={19} />
-            <span>حفظ جهة الاتصال</span>
+            <span>{isOffline ? 'حفظ جهة الاتصال (بدون نت)' : 'حفظ جهة الاتصال'}</span>
           </a>
 
           {/* Direct Call / WhatsApp / Email Tactile Grid */}
@@ -1196,24 +1223,9 @@ function SmartBusinessCardInner({
               </button>
             </div>
 
-            {isOffline ? (
-              <div className="bg-white/5 border border-white/10 rounded-2xl p-5 mb-4 text-xs text-[#C8C8D6] leading-relaxed">
-                أنت بدون إنترنت دلوقتي. تقدر تنسخ رابط البطاقة تحت.
-              </div>
-            ) : (
-              <div className="bg-white rounded-2xl p-3 inline-block mb-4">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(
-                    profileUrl
-                  )}`}
-                  alt={`QR ${card.full_name}`}
-                  width={220}
-                  height={220}
-                  className="rounded-xl mx-auto"
-                />
-              </div>
-            )}
+            <div className="mb-4">
+              <ProfileQrCard url={profileUrl} filenameSlug={card.slug} size={220} />
+            </div>
 
             <p className="text-sm font-black text-white mb-1">{card.full_name}</p>
             <p className="text-xs text-[#C8C8D6] font-mono truncate mb-4" dir="ltr">
@@ -1246,7 +1258,7 @@ function SmartBusinessCardInner({
 
 export default function SmartBusinessCardClient(props: SmartBusinessCardClientProps) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#0B0B0F]" />}>
+    <Suspense fallback={<KuwiBrandedLoader message="جاري تحميل البطاقة الذكية..." />}>
       <SmartBusinessCardInner {...props} />
     </Suspense>
   );

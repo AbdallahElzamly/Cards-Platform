@@ -1,9 +1,10 @@
-const STATIC_CACHE = 'kuwi-static-v1';
+const STATIC_CACHE = 'kuwi-static-v2';
 const CARD_PAGES_CACHE = 'kuwi-card-pages-v1';
 const CARD_MEDIA_CACHE = 'kuwi-card-media-v1';
 const ACTIVE_CACHES = [STATIC_CACHE, CARD_PAGES_CACHE, CARD_MEDIA_CACHE];
 
 const PRECACHE_ICONS = [
+  '/offline',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
@@ -33,17 +34,21 @@ function buildOfflineCardHtml() {
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>وضع عدم الاتصال | KUWI</title>
   <style>
-    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #000; color: #fff; font-family: system-ui, -apple-system, sans-serif; padding: 24px; }
-    .box { max-width: 380px; width: 100%; background: #181818; border: 1px solid rgba(255,255,255,0.12); border-radius: 24px; padding: 28px; text-align: center; }
-    h1 { font-size: 18px; margin: 0 0 10px; }
-    p { font-size: 13px; color: #a3a3a3; line-height: 1.7; margin: 0 0 18px; }
-    button { min-height: 44px; padding: 10px 22px; border-radius: 12px; border: 0; background: #fff; color: #0a0a0a; font-weight: 700; font-size: 13px; cursor: pointer; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: radial-gradient(60% 45% at 85% 0%, rgba(124, 58, 237, 0.22) 0%, rgba(11, 11, 15, 0) 70%), #0B0B0F; color: #FFFFFF; font-family: system-ui, -apple-system, sans-serif; padding: 20px; }
+    .box { max-width: 390px; width: 100%; background: rgba(19, 19, 26, 0.92); border: 1px solid rgba(124, 58, 237, 0.45); border-radius: 24px; padding: 28px 24px; text-align: center; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.9); }
+    .mark { width: 52px; height: 52px; border-radius: 16px; background: #C8FF2E; color: #0B0B0F; font-weight: 900; font-size: 22px; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+    .badge { display: inline-block; padding: 5px 12px; border-radius: 999px; background: rgba(124, 58, 237, 0.22); border: 1px solid rgba(124, 58, 237, 0.45); color: #C8FF2E; font-size: 11px; font-weight: 700; margin-bottom: 12px; }
+    h1 { font-size: 19px; font-weight: 900; margin: 0 0 8px; }
+    p { font-size: 13px; color: #C8C8D6; line-height: 1.7; margin: 0 0 20px; }
+    button { width: 100%; min-height: 48px; padding: 12px 22px; border-radius: 14px; border: 0; background: #C8FF2E; color: #0B0B0F; font-weight: 800; font-size: 14px; cursor: pointer; }
   </style>
 </head>
 <body>
   <div class="box">
-    <h1>لا يوجد اتصال بالإنترنت حالياً</h1>
-    <p>لم يتم حفظ هذه البطاقة محلياً بعد. اتصل بالإنترنت وأعد فتح الصفحة مرة واحدة ليتم حفظها للعمل لاحقاً بدون نت.</p>
+    <div class="mark">K</div>
+    <div><span class="badge">وضع عدم الاتصال • KUWI</span></div>
+    <h1>مفيش اتصال بالإنترنت حالياً</h1>
+    <p>البطاقة دي لسه ما اتحفظتش محلياً. اتصل بالنت ثانية واحدة وأعد فتح الصفحة عشان تفضل شغالة معاك بدون شبكة.</p>
     <button onclick="location.reload()">إعادة المحاولة</button>
   </div>
 </body>
