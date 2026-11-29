@@ -1,10 +1,12 @@
-const STATIC_CACHE = 'kuwi-static-v2';
+const STATIC_CACHE = 'kuwi-static-v3';
 const CARD_PAGES_CACHE = 'kuwi-card-pages-v1';
 const CARD_MEDIA_CACHE = 'kuwi-card-media-v1';
 const ACTIVE_CACHES = [STATIC_CACHE, CARD_PAGES_CACHE, CARD_MEDIA_CACHE];
 
 const PRECACHE_ICONS = [
   '/offline',
+  '/nfc-compatibility',
+  '/help',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',

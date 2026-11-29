@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const LEGAL_LINKS = [
+  { href: '/nfc-compatibility', label: 'توافق الهواتف' },
+  { href: '/help', label: 'مركز المساعدة' },
+  { href: '/blog', label: 'المدونة' },
   { href: '/terms', label: 'الشروط والأحكام' },
   { href: '/privacy', label: 'سياسة الخصوصية' },
   { href: '/refund', label: 'سياسة الاسترجاع' },
@@ -26,6 +29,9 @@ const MARKETING_AND_LEGAL_ROUTES = new Set([
   '/business',
   '/restaurants',
   '/google-reviews',
+  '/nfc-compatibility',
+  '/help',
+  '/blog',
   '/tap-guide',
   '/terms',
   '/privacy',
@@ -36,7 +42,8 @@ const MARKETING_AND_LEGAL_ROUTES = new Set([
 export default function SiteFooter() {
   const pathname = usePathname() || '/';
   const isDashboard = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
-  const isMarketingOrLegal = MARKETING_AND_LEGAL_ROUTES.has(pathname);
+  const isMarketingOrLegal =
+    MARKETING_AND_LEGAL_ROUTES.has(pathname) || pathname.startsWith('/blog/');
 
   return (
     <footer

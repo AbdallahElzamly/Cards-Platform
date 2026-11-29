@@ -40,6 +40,7 @@ import LeadsCrmPanel from './LeadsCrmPanel';
 import IntegrationsApiPanel from './IntegrationsApiPanel';
 import BusinessCardOcrScanner from './BusinessCardOcrScanner';
 import AchievementsStrip from './AchievementsStrip';
+import PwaInstallBanner from './PwaInstallBanner';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import {
@@ -766,6 +767,8 @@ export default function UnifiedClientDashboard({
               </button>
             </form>
           </div>
+
+          <PwaInstallBanner />
 
           {successMsg && (
             <div className="p-4 bg-[#C8FF2E]/15 border border-[#C8FF2E]/45 text-[#C8FF2E] rounded-2xl text-xs font-bold text-center">
