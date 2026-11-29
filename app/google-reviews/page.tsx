@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { getIsAuthenticated } from '@/lib/auth-status';
 import { getKuwiOrderHref } from '@/lib/brand-config';
 import SiteNavbar from '@/components/ui/SiteNavbar';
-import KuwiReviewCardMockup from '@/components/marketing/KuwiReviewCardMockup';
 import NfcTapGuide from '@/components/marketing/NfcTapGuide';
 import {
   ArrowUpLeftIcon,
   CheckIcon,
+  QrCodeIcon,
   ShieldIcon,
   SparklesIcon,
   StarIcon,
@@ -203,13 +203,21 @@ export default async function GoogleReviewsLandingPage() {
             </div>
 
             <div className="lg:col-span-6">
-              <div className="kuwi-glass rounded-3xl p-5 sm:p-8 flex flex-col gap-5">
-                <KuwiReviewCardMockup />
-                <div className="rounded-2xl bg-[#0B0B0F]/75 border border-white/10 px-4 py-3 text-right">
-                  <div className="text-xs font-bold text-[#C8FF2E]">كارت KUWI الذكي (NFC + QR على الضهر)</div>
-                  <div className="text-xs text-[#C8C8D6] mt-0.5 leading-relaxed">
-                    بيفتح نموذج التقييم الرسمي مباشرة في 3 ثواني بدون اختيار مسبق للنجوم أو فلترة.
+              <div className="rounded-3xl overflow-hidden border border-[#7C3AED]/45 bg-[#7C3AED]/20 p-3 sm:p-4 flex flex-col gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/kuwi-google-review-card.jpg"
+                  alt="كارت تقييمات جوجل الذكي من KUWI — قرب تليفونك أو امسح الكود وقيّمنا"
+                  className="w-full h-auto rounded-2xl object-cover"
+                />
+                <div className="bg-[#0B0B0F]/90 border border-white/15 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="text-right">
+                    <div className="text-xs font-bold text-[#C8FF2E]">كارت KUWI الذكي (NFC + QR على الضهر)</div>
+                    <div className="text-[11px] sm:text-xs text-[#C8C8D6] mt-0.5 leading-relaxed">
+                      بيفتح نموذج التقييم الرسمي مباشرة في 3 ثواني بدون اختيار مسبق للنجوم أو فلترة.
+                    </div>
                   </div>
+                  <QrCodeIcon size={20} className="text-[#C8FF2E] shrink-0" />
                 </div>
               </div>
             </div>
