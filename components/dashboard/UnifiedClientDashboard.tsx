@@ -35,6 +35,7 @@ import QrCustomizerPanel from './QrCustomizerPanel';
 import ReviewsAssistantPanel from './ReviewsAssistantPanel';
 import LeadFollowupPanel from './LeadFollowupPanel';
 import EmailSignatureGenerator from './EmailSignatureGenerator';
+import TeamWorkspacePanel from './TeamWorkspacePanel';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import {
@@ -2234,6 +2235,13 @@ export default function UnifiedClientDashboard({
                   </tbody>
                 </table>
               </div>
+
+              <TeamWorkspacePanel
+                key={`team-${selectedCompany.id}`}
+                companyId={selectedCompany.id}
+                companyName={selectedCompany.name}
+                companyCards={currentCompanyCards}
+              />
             </div>
           )}
         </main>
