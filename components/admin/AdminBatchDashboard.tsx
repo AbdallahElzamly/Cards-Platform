@@ -1,14 +1,16 @@
 'use client';
 
 import React, { useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CardProduct, CardStatus, CardSurfaceTheme, Company } from '@/types/smart-cards';
 import {
   addCardsToCompanyFleetAction,
+  AdminAuditLogEntry,
   AdminCardSummary,
   AdminLoyaltyProgramSummary,
   AdminPlatformStats,
+  AdminSchemaReadiness,
   adminTransferCardOwnerAction,
   createCompanyAction,
   generateBatchAction,
@@ -17,7 +19,14 @@ import {
   updateCompanyManagerEmailAction,
 } from '@/app/actions/admin';
 import { merchantSignOutAction } from '@/app/actions/auth';
+import {
+  AdminTab,
+  parseAdminCardsSearchParams,
+  resolveAdminTab,
+  serializeAdminCardsSearchParams,
+} from '@/lib/admin-cards-query';
 import AdminLoyaltyPanel from '@/components/admin/AdminLoyaltyPanel';
+import AdminCardsInventorySection from '@/components/admin/AdminCardsInventorySection';
 import {
   ArrowUpLeftIcon,
   BuildingIcon,
@@ -29,24 +38,17 @@ import {
   SparklesIcon,
 } from '@/components/ui/Icons';
 
-type AdminTab = 'overview' | 'loyalty' | 'companies' | 'individuals' | 'inventory';
-
 interface AdminBatchDashboardProps {
   cards: AdminCardSummary[];
+  trashedCards?: AdminCardSummary[];
   batches: string[];
   companies: Company[];
   loyaltyPrograms: AdminLoyaltyProgramSummary[];
+  auditLogs?: AdminAuditLogEntry[];
   stats: AdminPlatformStats;
+  schemaReady?: AdminSchemaReadiness;
   adminEmail: string;
   initialTab?: string;
-}
-
-function resolveTab(raw?: string): AdminTab {
-  if (raw === 'loyalty') return 'loyalty';
-  if (raw === 'companies') return 'companies';
-  if (raw === 'individuals') return 'individuals';
-  if (raw === 'inventory') return 'inventory';
-  return 'overview';
 }
 
 function escapeCsvCell(raw: string): string {
@@ -56,15 +58,32 @@ function escapeCsvCell(raw: string): string {
 
 export default function AdminBatchDashboard({
   cards,
+  trashedCards = [],
   batches,
   companies,
   loyaltyPrograms,
+  auditLogs = [],
   stats,
+  schemaReady = { softDelete: true, auditLog: true },
   adminEmail,
   initialTab,
 }: AdminBatchDashboardProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<AdminTab>(() => resolveTab(initialTab));
+  const pathname = usePathname() || '/admin';
+  const searchParams = useSearchParams();
+
+  const urlTabParam = searchParams.get('tab');
+  const [localTab, setLocalTab] = useState<AdminTab>(() =>
+    resolveAdminTab(urlTabParam || initialTab)
+  );
+  const activeTab = urlTabParam ? resolveAdminTab(urlTabParam) : localTab;
+
+  const switchTab = (nextTab: AdminTab) => {
+    setLocalTab(nextTab);
+    const parsed = parseAdminCardsSearchParams(searchParams);
+    const qs = serializeAdminCardsSearchParams({ ...parsed, tab: nextTab });
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
   // Individual Client Provisioning Controlled State
   const [fullName, setFullName] = useState('');
@@ -82,20 +101,11 @@ export default function AdminBatchDashboard({
   const [surfaceTheme, setSurfaceTheme] = useState<CardSurfaceTheme>('obsidian');
   const [createdResult, setCreatedResult] = useState<{ code: string; slug: string } | null>(null);
 
-  // Inventory Filters & Bulk Controls
-  const [searchQuery, setSearchQuery] = useState('');
-  const [batchFilter, setBatchFilter] = useState('ALL');
-  const [productFilter, setProductFilter] = useState<'ALL' | CardProduct>('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | CardStatus>('ALL');
-  const [bulkProduct, setBulkProduct] = useState<CardProduct>('business');
-
-  // Inline Drawers for Companies & Cards Ownership
+  // Inline Drawers for Companies
   const [expandedFleetCompanyId, setExpandedFleetCompanyId] = useState<string | null>(null);
   const [addFleetQty, setAddFleetQty] = useState<number>(10);
   const [expandedEmailCompanyId, setExpandedEmailCompanyId] = useState<string | null>(null);
   const [companyEmailDraft, setCompanyEmailDraft] = useState('');
-  const [transferCardId, setTransferCardId] = useState<string | null>(null);
-  const [transferEmailDraft, setTransferEmailDraft] = useState('');
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -105,7 +115,7 @@ export default function AdminBatchDashboard({
   const origin =
     typeof window !== 'undefined'
       ? window.location.origin
-      : process.env.NEXT_PUBLIC_APP_URL || 'https://kuwi-liart.vercel.app';
+      : process.env.NEXT_PUBLIC_APP_URL || 'https://cards-platform.abdallahelzamly2030.workers.dev';
 
   const notify = (type: 'success' | 'error', msg: string) => {
     if (type === 'success') {
@@ -261,7 +271,6 @@ export default function AdminBatchDashboard({
       } else {
         setSuccessMsg(`تم توليد ${res.count} كارت جديد بنجاح.`);
         form.reset();
-        setBulkProduct('business');
         router.refresh();
       }
     });
@@ -273,40 +282,25 @@ export default function AdminBatchDashboard({
       if (!res.success) {
         notify('error', res.error || 'تعذر تحديث حالة الكارت.');
       } else {
+        notify('success', 'تم تحديث حالة الكارت بنجاح.');
         router.refresh();
       }
     });
   };
 
-  const handleTransferCardOwner = (e: React.FormEvent, cardId: string) => {
+  const handleTransferCardOwner = (e: React.FormEvent, cardId: string, recipientEmail: string) => {
     e.preventDefault();
-    if (!transferEmailDraft.trim()) return;
+    if (!recipientEmail.trim()) return;
     startTransition(async () => {
-      const res = await adminTransferCardOwnerAction(cardId, transferEmailDraft);
+      const res = await adminTransferCardOwnerAction(cardId, recipientEmail);
       if (!res.success) {
         notify('error', res.error || 'تعذر نقل ملكية الكارت.');
       } else {
         notify('success', 'تم نقل ملكية الكارت إلى الحساب المحدد بنجاح.');
-        setTransferCardId(null);
-        setTransferEmailDraft('');
         router.refresh();
       }
     });
   };
-
-  const filteredCards = cards.filter((c) => {
-    const matchesBatch = batchFilter === 'ALL' || c.batch_name === batchFilter;
-    const matchesProduct = productFilter === 'ALL' || c.product === productFilter;
-    const matchesStatus = statusFilter === 'ALL' || c.status === statusFilter;
-    const q = searchQuery.trim().toLowerCase();
-    const matchesQuery =
-      !q ||
-      c.code.toLowerCase().includes(q) ||
-      (c.business_card?.full_name || '').toLowerCase().includes(q) ||
-      (c.batch_name || '').toLowerCase().includes(q) ||
-      (c.owner_email || '').toLowerCase().includes(q);
-    return matchesBatch && matchesProduct && matchesStatus && matchesQuery;
-  });
 
   const navTabs: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
     { id: 'overview', label: 'نظرة عامة والقيادة', icon: <ShieldIcon size={15} /> },
@@ -327,7 +321,7 @@ export default function AdminBatchDashboard({
     },
     {
       id: 'inventory',
-      label: `جميع الكروت والدفعات (${cards.length})`,
+      label: `الكروت والدفعات (${cards.length})`,
       icon: <CreditCardIcon size={15} />,
     },
   ];
@@ -339,50 +333,51 @@ export default function AdminBatchDashboard({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] font-sans p-4 sm:p-6 lg:p-8" dir="rtl">
-      <div className="max-w-7xl mx-auto flex flex-col gap-6">
-        {/* Top Super Admin Bar (Apple HIG: all key permissions immediately accessible at top) */}
-        <header className="bg-white p-5 sm:p-6 rounded-3xl border border-neutral-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#181818] text-white text-xs font-semibold">
+    <div className="min-h-screen kuwi-ambient-bg text-white font-sans p-3.5 sm:p-6 lg:p-8" dir="rtl">
+      <div className="max-w-7xl mx-auto flex flex-col gap-5 sm:gap-6">
+        {/* Top Super Admin Header */}
+        <header className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5 mb-2">
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#7C3AED] text-white text-xs font-bold">
+                <span className="w-2 h-2 rounded-full bg-[#C8FF2E]" aria-hidden="true" />
                 KUWI SUPER ADMIN
               </span>
-              <span className="text-xs font-mono text-neutral-500" dir="ltr">
+              <span className="text-xs font-mono text-[#C8C8D6] truncate" dir="ltr">
                 {adminEmail}
               </span>
             </div>
-            <h1 className="text-2xl font-semibold text-neutral-950">
+            <h1 className="text-xl sm:text-2xl font-black text-white leading-snug">
               مركز القيادة الشامل للمنصة
             </h1>
-            <p className="text-xs text-neutral-500 mt-0.5">
-              تحكم كامل في توليد وإدارة أنظمة الولاء المتعددة، بوابات الشركات وأساطيلها، وكروت الأفراد والمخزون.
+            <p className="text-xs sm:text-sm text-[#C8C8D6] mt-1 leading-relaxed">
+              تحكم كامل في أنظمة الولاء، بوابات الشركات وأساطيلها، كروت الأفراد، وإدارة المخزون وسلة المحذوفات.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 shrink-0">
             {loyaltyPrograms[0] && (
               <Link
                 href={`/dashboard/loyalty/${encodeURIComponent(loyaltyPrograms[0].slug)}`}
-                className="min-h-[44px] px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-900 font-semibold rounded-xl text-xs inline-flex items-center gap-1.5 transition"
+                className="min-h-[44px] px-4 py-2 kuwi-cta-lime rounded-xl text-xs inline-flex items-center justify-center gap-1.5"
               >
-                <span>لوحة عمليات الولاء</span>
+                <span>لوحة الولاء</span>
                 <ArrowUpLeftIcon size={14} />
               </Link>
             )}
 
             <Link
               href="/dashboard?view=personal"
-              className="min-h-[44px] px-4 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-900 font-semibold rounded-xl text-xs inline-flex items-center gap-1.5 transition"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B1B26] hover:bg-[#232332] border border-white/15 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 transition"
             >
               <span>بطاقتي الشخصية</span>
               <ArrowUpLeftIcon size={14} />
             </Link>
 
-            <form action={merchantSignOutAction}>
+            <form action={merchantSignOutAction} className="col-span-2 sm:col-span-1">
               <button
                 type="submit"
-                className="min-h-[44px] px-4 py-2 bg-white hover:bg-red-50 border border-neutral-200 text-neutral-700 hover:text-red-700 font-semibold rounded-xl text-xs transition cursor-pointer"
+                className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-200 font-bold text-xs transition cursor-pointer"
               >
                 تسجيل الخروج
               </button>
@@ -391,13 +386,19 @@ export default function AdminBatchDashboard({
         </header>
 
         {successMsg && (
-          <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-950 rounded-2xl text-xs font-semibold text-center">
+          <div
+            role="status"
+            className="p-4 rounded-2xl bg-[#C8FF2E]/15 border border-[#C8FF2E]/45 text-[#C8FF2E] text-xs font-bold text-center"
+          >
             {successMsg}
           </div>
         )}
 
         {errorMsg && (
-          <div className="p-4 bg-red-50 border border-red-200 text-red-900 rounded-2xl text-xs font-semibold text-center">
+          <div
+            role="alert"
+            className="p-4 rounded-2xl bg-rose-500/15 border border-rose-500/45 text-rose-200 text-xs font-bold text-center"
+          >
             {errorMsg}
           </div>
         )}
@@ -405,7 +406,7 @@ export default function AdminBatchDashboard({
         {/* Top 5-Pillar Navigation Tabs */}
         <nav
           aria-label="أقسام الإدارة العليا"
-          className="flex flex-wrap gap-1.5 bg-white p-1.5 rounded-2xl border border-neutral-200 w-full sm:w-fit"
+          className="flex flex-wrap gap-1.5 kuwi-admin-surface p-1.5 rounded-2xl w-full lg:w-fit"
         >
           {navTabs.map((tab) => {
             const isActive = activeTab === tab.id;
@@ -413,11 +414,11 @@ export default function AdminBatchDashboard({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition cursor-pointer ${
+                onClick={() => switchTab(tab.id)}
+                className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition cursor-pointer ${
                   isActive
-                    ? 'bg-[#181818] text-white'
-                    : 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950'
+                    ? 'bg-[#7C3AED] text-white border border-[#C8FF2E]/50'
+                    : 'text-[#C8C8D6] hover:bg-white/5 hover:text-white'
                 }`}
               >
                 {tab.icon}
@@ -432,87 +433,87 @@ export default function AdminBatchDashboard({
           <div className="flex flex-col gap-6">
             {/* 4 Top Platform KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white p-5 rounded-3xl border border-neutral-200">
-                <div className="text-xs font-semibold text-neutral-500 mb-1">أنظمة الولاء</div>
-                <div className="text-3xl font-bold font-mono text-neutral-950">
+              <div className="kuwi-admin-surface p-5 rounded-3xl">
+                <div className="text-xs font-semibold text-[#C8C8D6] mb-1">أنظمة الولاء</div>
+                <div className="text-3xl font-black font-mono text-white">
                   {stats.totalLoyaltyPrograms}
                 </div>
-                <div className="text-xs text-neutral-500 mt-1.5">
+                <div className="text-xs text-[#9A9AB0] mt-1.5">
                   {stats.activeLoyaltyPrograms} نشط • {stats.totalLoyaltyMembers} عضو •{' '}
                   {stats.totalLoyaltyVisits} زيارة
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-3xl border border-neutral-200">
-                <div className="text-xs font-semibold text-neutral-500 mb-1">الشركات والأسطول</div>
-                <div className="text-3xl font-bold font-mono text-neutral-950">
+              <div className="kuwi-admin-surface p-5 rounded-3xl">
+                <div className="text-xs font-semibold text-[#C8C8D6] mb-1">الشركات والأسطول</div>
+                <div className="text-3xl font-black font-mono text-white">
                   {stats.totalCompanies}
                 </div>
-                <div className="text-xs text-neutral-500 mt-1.5">
+                <div className="text-xs text-[#9A9AB0] mt-1.5">
                   {stats.totalFleetCards} كارت موظفين نشط
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-3xl border border-neutral-200">
-                <div className="text-xs font-semibold text-neutral-500 mb-1">
-                  كروت الأفراد والتقييمات والولاء
+              <div className="kuwi-admin-surface p-5 rounded-3xl">
+                <div className="text-xs font-semibold text-[#C8C8D6] mb-1">
+                  الكروت النشطة (الأفراد والتقييمات والولاء)
                 </div>
-                <div className="text-3xl font-bold font-mono text-neutral-950">
+                <div className="text-3xl font-black font-mono text-[#C8FF2E]">
                   {stats.totalCards}
                 </div>
-                <div className="text-xs text-neutral-500 mt-1.5">
+                <div className="text-xs text-[#9A9AB0] mt-1.5">
                   {stats.totalIndividualCards} فردي • {stats.totalReviewCards} تقييم •{' '}
                   {stats.totalLoyaltyCards} ولاء
                 </div>
               </div>
 
-              <div className="bg-white p-5 rounded-3xl border border-neutral-200">
-                <div className="text-xs font-semibold text-neutral-500 mb-1">التفاعل والعملاء</div>
-                <div className="text-3xl font-bold font-mono text-emerald-700">
+              <div className="kuwi-admin-surface p-5 rounded-3xl border-[#7C3AED]/45">
+                <div className="text-xs font-semibold text-[#C8C8D6] mb-1">التفاعل والعملاء</div>
+                <div className="text-3xl font-black font-mono text-[#C8FF2E]">
                   {stats.totalScans}
                 </div>
-                <div className="text-xs text-neutral-500 mt-1.5">
+                <div className="text-xs text-[#9A9AB0] mt-1.5">
                   مسحة NFC/QR • {stats.totalLeads} عميل محتمل (Leads)
                 </div>
               </div>
             </div>
 
             {/* Quick Launch Command Strip */}
-            <div className="bg-white p-5 sm:p-6 rounded-3xl border border-neutral-200">
-              <h2 className="text-sm font-semibold text-neutral-950 mb-3">
+            <div className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl">
+              <h2 className="text-sm font-black text-white mb-3">
                 إنشاء وإدارة سريعة لجميع الأنظمة
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <button
                   type="button"
-                  onClick={() => setActiveTab('loyalty')}
-                  className="min-h-[48px] px-4 py-3 bg-[#181818] hover:bg-neutral-800 text-white font-semibold rounded-2xl text-xs flex items-center justify-between transition cursor-pointer"
+                  onClick={() => switchTab('loyalty')}
+                  className="min-h-[48px] px-4 py-3 kuwi-cta-lime rounded-2xl text-xs flex items-center justify-between cursor-pointer"
                 >
                   <span>+ توليد نظام ولاء جديد</span>
                   <ArrowUpLeftIcon size={15} />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('companies')}
-                  className="min-h-[48px] px-4 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-950 font-semibold rounded-2xl text-xs flex items-center justify-between transition cursor-pointer"
+                  onClick={() => switchTab('companies')}
+                  className="min-h-[48px] px-4 py-3 rounded-2xl bg-[#1B1B26] hover:bg-[#232332] border border-white/15 text-white font-bold text-xs flex items-center justify-between transition cursor-pointer"
                 >
                   <span>+ إنشاء بوابة شركة وأسطول</span>
-                  <ArrowUpLeftIcon size={15} />
+                  <ArrowUpLeftIcon size={15} className="text-[#C8FF2E]" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('individuals')}
-                  className="min-h-[48px] px-4 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-950 font-semibold rounded-2xl text-xs flex items-center justify-between transition cursor-pointer"
+                  onClick={() => switchTab('individuals')}
+                  className="min-h-[48px] px-4 py-3 rounded-2xl bg-[#1B1B26] hover:bg-[#232332] border border-white/15 text-white font-bold text-xs flex items-center justify-between transition cursor-pointer"
                 >
                   <span>+ تجهيز كارت عميل فردي</span>
-                  <ArrowUpLeftIcon size={15} />
+                  <ArrowUpLeftIcon size={15} className="text-[#C8FF2E]" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('inventory')}
-                  className="min-h-[48px] px-4 py-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-950 font-semibold rounded-2xl text-xs flex items-center justify-between transition cursor-pointer"
+                  onClick={() => switchTab('inventory')}
+                  className="min-h-[48px] px-4 py-3 kuwi-cta-violet rounded-2xl text-xs flex items-center justify-between cursor-pointer"
                 >
-                  <span>+ توليد دفعة كروت للطباعة</span>
+                  <span>+ إدارة الكروت وسلة المحذوفات</span>
                   <ArrowUpLeftIcon size={15} />
                 </button>
               </div>
@@ -521,23 +522,23 @@ export default function AdminBatchDashboard({
             {/* 3-Column Live Platform Snapshots */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
               {/* Snapshot 1: Loyalty Systems */}
-              <div className="bg-white p-6 rounded-3xl border border-neutral-200 flex flex-col justify-between gap-4">
+              <div className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl flex flex-col justify-between gap-4">
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-semibold text-neutral-950">
+                    <h3 className="text-base font-black text-white">
                       أنظمة الولاء ({loyaltyPrograms.length})
                     </h3>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('loyalty')}
-                      className="text-xs font-semibold text-neutral-700 hover:text-neutral-950 underline cursor-pointer"
+                      onClick={() => switchTab('loyalty')}
+                      className="min-h-[44px] px-2 text-xs font-bold text-[#C8FF2E] hover:underline cursor-pointer"
                     >
                       عرض الكل
                     </button>
                   </div>
 
                   {loyaltyPrograms.length === 0 ? (
-                    <p className="text-xs text-neutral-400 py-6 text-center">
+                    <p className="text-xs text-[#9A9AB0] py-6 text-center">
                       لا توجد أنظمة ولاء بعد.
                     </p>
                   ) : (
@@ -545,19 +546,19 @@ export default function AdminBatchDashboard({
                       {loyaltyPrograms.slice(0, 4).map((p) => (
                         <div
                           key={p.id}
-                          className="p-3 rounded-2xl bg-[#FAFAFA] border border-neutral-200 flex items-center justify-between gap-2"
+                          className="p-3 rounded-2xl bg-[#0B0B0F] border border-white/10 flex items-center justify-between gap-2"
                         >
                           <div className="min-w-0">
-                            <div className="text-xs font-semibold text-neutral-950 truncate">
+                            <div className="text-xs font-bold text-white truncate">
                               {p.business_name}
                             </div>
-                            <div className="text-[11px] text-neutral-500 font-mono truncate" dir="ltr">
+                            <div className="text-[11px] text-[#9A9AB0] font-mono truncate" dir="ltr">
                               /l/{p.slug} • {p.members_count} عضو
                             </div>
                           </div>
                           <Link
                             href={`/dashboard/loyalty/${encodeURIComponent(p.slug)}`}
-                            className="min-h-[36px] px-3 py-1.5 bg-[#181818] text-white rounded-xl text-[11px] font-semibold shrink-0 inline-flex items-center"
+                            className="min-h-[40px] px-3 py-1.5 kuwi-cta-violet rounded-xl text-[11px] shrink-0 inline-flex items-center"
                           >
                             إدارة ↗
                           </Link>
@@ -569,31 +570,31 @@ export default function AdminBatchDashboard({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('loyalty')}
-                  className="w-full min-h-[44px] py-2.5 px-4 bg-neutral-100 hover:bg-neutral-200 text-neutral-900 font-semibold rounded-xl text-xs cursor-pointer"
+                  onClick={() => switchTab('loyalty')}
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#1B1B26] hover:bg-[#232332] border border-white/15 text-white font-bold text-xs cursor-pointer"
                 >
                   توليد أو إدارة أنظمة الولاء
                 </button>
               </div>
 
               {/* Snapshot 2: Companies & Fleet */}
-              <div className="bg-white p-6 rounded-3xl border border-neutral-200 flex flex-col justify-between gap-4">
+              <div className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl flex flex-col justify-between gap-4">
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-semibold text-neutral-950">
+                    <h3 className="text-base font-black text-white">
                       الشركات والأسطول ({companies.length})
                     </h3>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('companies')}
-                      className="text-xs font-semibold text-neutral-700 hover:text-neutral-950 underline cursor-pointer"
+                      onClick={() => switchTab('companies')}
+                      className="min-h-[44px] px-2 text-xs font-bold text-[#C8FF2E] hover:underline cursor-pointer"
                     >
                       عرض الكل
                     </button>
                   </div>
 
                   {companies.length === 0 ? (
-                    <p className="text-xs text-neutral-400 py-6 text-center">
+                    <p className="text-xs text-[#9A9AB0] py-6 text-center">
                       لا توجد شركات مسجلة بعد.
                     </p>
                   ) : (
@@ -603,13 +604,13 @@ export default function AdminBatchDashboard({
                         return (
                           <div
                             key={co.id}
-                            className="p-3 rounded-2xl bg-[#FAFAFA] border border-neutral-200 flex items-center justify-between gap-2"
+                            className="p-3 rounded-2xl bg-[#0B0B0F] border border-white/10 flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
-                              <div className="text-xs font-semibold text-neutral-950 truncate">
+                              <div className="text-xs font-bold text-white truncate">
                                 {co.name}
                               </div>
-                              <div className="text-[11px] text-neutral-500 font-mono truncate">
+                              <div className="text-[11px] text-[#9A9AB0] font-mono truncate">
                                 {coCount} كارت • {co.contact_email || 'بدون بريد'}
                               </div>
                             </div>
@@ -617,7 +618,7 @@ export default function AdminBatchDashboard({
                               href={`/org/${co.slug}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="min-h-[36px] px-3 py-1.5 bg-[#181818] text-white rounded-xl text-[11px] font-semibold shrink-0 inline-flex items-center"
+                              className="min-h-[40px] px-3 py-1.5 kuwi-cta-violet rounded-xl text-[11px] shrink-0 inline-flex items-center"
                             >
                               البوابة ↗
                             </a>
@@ -630,31 +631,31 @@ export default function AdminBatchDashboard({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('companies')}
-                  className="w-full min-h-[44px] py-2.5 px-4 bg-neutral-100 hover:bg-neutral-200 text-neutral-900 font-semibold rounded-xl text-xs cursor-pointer"
+                  onClick={() => switchTab('companies')}
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#1B1B26] hover:bg-[#232332] border border-white/15 text-white font-bold text-xs cursor-pointer"
                 >
                   إدارة الشركات والأسطول
                 </button>
               </div>
 
               {/* Snapshot 3: Recent Individual & Review Cards */}
-              <div className="bg-white p-6 rounded-3xl border border-neutral-200 flex flex-col justify-between gap-4">
+              <div className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl flex flex-col justify-between gap-4">
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-semibold text-neutral-950">
+                    <h3 className="text-base font-black text-white">
                       أحدث الكروت ({cards.length})
                     </h3>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('inventory')}
-                      className="text-xs font-semibold text-neutral-700 hover:text-neutral-950 underline cursor-pointer"
+                      onClick={() => switchTab('inventory')}
+                      className="min-h-[44px] px-2 text-xs font-bold text-[#C8FF2E] hover:underline cursor-pointer"
                     >
                       عرض الجدول
                     </button>
                   </div>
 
                   {cards.length === 0 ? (
-                    <p className="text-xs text-neutral-400 py-6 text-center">
+                    <p className="text-xs text-[#9A9AB0] py-6 text-center">
                       لا توجد كروت مسجلة بعد.
                     </p>
                   ) : (
@@ -662,13 +663,13 @@ export default function AdminBatchDashboard({
                       {cards.slice(0, 4).map((c) => (
                         <div
                           key={c.id}
-                          className="p-3 rounded-2xl bg-[#FAFAFA] border border-neutral-200 flex items-center justify-between gap-2"
+                          className="p-3 rounded-2xl bg-[#0B0B0F] border border-white/10 flex items-center justify-between gap-2"
                         >
                           <div className="min-w-0">
-                            <div className="text-xs font-semibold text-neutral-950 truncate">
+                            <div className="text-xs font-bold text-white truncate">
                               {c.business_card?.full_name || productLabelMap[c.product]}
                             </div>
-                            <div className="text-[11px] text-neutral-500 font-mono truncate">
+                            <div className="text-[11px] text-[#9A9AB0] font-mono truncate">
                               [{c.code}] • {c.scan_count || 0} مسحة • {c.status}
                             </div>
                           </div>
@@ -676,7 +677,7 @@ export default function AdminBatchDashboard({
                             href={`/q/${c.code}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="min-h-[36px] px-3 py-1.5 bg-white border border-neutral-200 text-neutral-900 rounded-xl text-[11px] font-semibold shrink-0 inline-flex items-center"
+                            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#1B1B26] border border-white/15 text-[#C8FF2E] text-[11px] font-bold shrink-0 inline-flex items-center"
                           >
                             فتح ↗
                           </a>
@@ -688,8 +689,8 @@ export default function AdminBatchDashboard({
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('individuals')}
-                  className="w-full min-h-[44px] py-2.5 px-4 bg-neutral-100 hover:bg-neutral-200 text-neutral-900 font-semibold rounded-xl text-xs cursor-pointer"
+                  onClick={() => switchTab('individuals')}
+                  className="w-full min-h-[44px] py-2.5 px-4 kuwi-cta-lime rounded-xl text-xs cursor-pointer"
                 >
                   تجهيز كارت عميل فردي جديد
                 </button>
@@ -712,17 +713,17 @@ export default function AdminBatchDashboard({
         {/* ================= TAB 3: COMPANIES & FLEET PROVISIONING ================= */}
         {activeTab === 'companies' && (
           <div className="flex flex-col gap-6">
-            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200">
-              <h2 className="text-lg font-semibold text-neutral-950 mb-1">
+            <div className="kuwi-admin-surface p-5 sm:p-7 rounded-3xl">
+              <h2 className="text-lg font-black text-white mb-1">
                 تجهيز باقة شركة كاملة + توليد كروت الموظفين دفعة واحدة
               </h2>
-              <p className="text-xs text-neutral-500 mb-5">
+              <p className="text-xs text-[#C8C8D6] mb-5 leading-relaxed">
                 عند كتابة بريد مسؤول الشركة، سيتمكن أيضاً من الدخول للوحة التحكم ببريده وإدارة كامل أسطول شركته ذاتياً.
               </p>
 
               <form onSubmit={handleCreateCompany} className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     اسم الشركة *
                   </label>
                   <input
@@ -730,12 +731,12 @@ export default function AdminBatchDashboard({
                     name="name"
                     required
                     placeholder="مثال: شركة الأفق للهندسة"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     بريد مدير الموارد البشرية / المسؤول
                   </label>
                   <input
@@ -743,12 +744,12 @@ export default function AdminBatchDashboard({
                     name="contact_email"
                     dir="ltr"
                     placeholder="hr@company.com"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono text-left"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm font-mono text-left kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     عدد كروت الأسطول المطلوب توليدها فوراً
                   </label>
                   <input
@@ -758,7 +759,7 @@ export default function AdminBatchDashboard({
                     min={0}
                     max={500}
                     defaultValue={15}
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono text-left"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm font-mono text-left kuwi-input"
                   />
                 </div>
 
@@ -766,7 +767,7 @@ export default function AdminBatchDashboard({
                   <button
                     type="submit"
                     disabled={isPending}
-                    className="min-h-[48px] py-3 px-8 bg-[#181818] hover:bg-neutral-800 text-white font-semibold rounded-xl text-xs transition cursor-pointer"
+                    className="min-h-[48px] py-3 px-8 kuwi-cta-lime rounded-2xl text-xs sm:text-sm transition cursor-pointer disabled:opacity-60"
                   >
                     {isPending ? 'جاري التجهيز...' : 'إنشاء بوابة الشركة وتوليد أسطول الكروت'}
                   </button>
@@ -774,14 +775,14 @@ export default function AdminBatchDashboard({
               </form>
             </div>
 
-            {/* Companies Table */}
-            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200">
-              <h2 className="text-lg font-semibold text-neutral-950 mb-4">
+            {/* Companies List */}
+            <div className="kuwi-admin-surface p-5 sm:p-7 rounded-3xl">
+              <h2 className="text-lg font-black text-white mb-4">
                 الشركات المفعّلة ({companies.length})
               </h2>
 
               {companies.length === 0 ? (
-                <p className="text-xs text-neutral-400 text-center py-8">
+                <p className="text-xs text-[#9A9AB0] text-center py-8">
                   لا توجد شركات مسجلة بعد.
                 </p>
               ) : (
@@ -791,13 +792,13 @@ export default function AdminBatchDashboard({
                     return (
                       <div
                         key={co.id}
-                        className="p-4 sm:p-5 rounded-2xl border border-neutral-200 bg-[#FAFAFA] flex flex-col gap-3"
+                        className="p-4 sm:p-5 rounded-2xl border border-white/10 bg-[#0B0B0F] flex flex-col gap-3"
                       >
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                          <div>
-                            <h3 className="text-base font-semibold text-neutral-950">{co.name}</h3>
-                            <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-neutral-500">
-                              <span className="font-mono" dir="ltr">
+                          <div className="min-w-0">
+                            <h3 className="text-base font-black text-white truncate">{co.name}</h3>
+                            <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-[#9A9AB0]">
+                              <span className="font-mono text-[#C8C8D6]" dir="ltr">
                                 {co.contact_email || 'بدون بريد مسؤول'}
                               </span>
                               <span>•</span>
@@ -811,7 +812,7 @@ export default function AdminBatchDashboard({
                             <button
                               type="button"
                               onClick={() => copyText(`${origin}/org/${co.slug}`, co.slug)}
-                              className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-neutral-100 border border-neutral-200 text-neutral-900 font-semibold rounded-xl text-xs cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1B1B26] border border-white/15 text-white font-bold text-xs cursor-pointer"
                             >
                               {copiedKey === co.slug ? 'تم النسخ ✓' : 'نسخ رابط البوابة'}
                             </button>
@@ -819,7 +820,7 @@ export default function AdminBatchDashboard({
                               href={`/org/${co.slug}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-neutral-100 border border-neutral-200 text-neutral-950 font-semibold rounded-xl text-xs inline-flex items-center"
+                              className="min-h-[44px] px-3.5 py-2 kuwi-cta-lime rounded-xl text-xs inline-flex items-center"
                             >
                               فتح البوابة ↗
                             </a>
@@ -828,7 +829,7 @@ export default function AdminBatchDashboard({
                               onClick={() =>
                                 setExpandedFleetCompanyId((prev) => (prev === co.id ? null : co.id))
                               }
-                              className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-neutral-100 border border-neutral-200 text-neutral-900 font-semibold rounded-xl text-xs cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1B1B26] border border-white/15 text-white font-bold text-xs cursor-pointer"
                             >
                               + إضافة كروت
                             </button>
@@ -840,14 +841,14 @@ export default function AdminBatchDashboard({
                                 );
                                 setCompanyEmailDraft(co.contact_email || '');
                               }}
-                              className="min-h-[44px] px-3.5 py-2 bg-white hover:bg-neutral-100 border border-neutral-200 text-neutral-900 font-semibold rounded-xl text-xs cursor-pointer"
+                              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1B1B26] border border-white/15 text-[#C8C8D6] hover:text-white font-bold text-xs cursor-pointer"
                             >
                               تعديل بريد المسؤول
                             </button>
                             <button
                               type="button"
                               onClick={() => handleExportCSV(coCards, `company-${co.slug}`)}
-                              className="min-h-[44px] px-4 py-2 bg-[#181818] text-white font-semibold rounded-xl text-xs cursor-pointer"
+                              className="min-h-[44px] px-4 py-2 kuwi-cta-violet rounded-xl text-xs cursor-pointer"
                             >
                               تصدير CSV ({coCards.length})
                             </button>
@@ -857,9 +858,9 @@ export default function AdminBatchDashboard({
                         {expandedFleetCompanyId === co.id && (
                           <form
                             onSubmit={(e) => handleAddFleetCards(e, co.id)}
-                            className="p-3.5 bg-white rounded-xl border border-neutral-200 flex flex-col sm:flex-row sm:items-center gap-2"
+                            className="p-3.5 bg-[#13131A] rounded-xl border border-white/10 flex flex-col sm:flex-row sm:items-center gap-2"
                           >
-                            <label className="text-xs font-semibold text-neutral-700">
+                            <label className="text-xs font-semibold text-[#C8C8D6]">
                               عدد الكروت الإضافية (1 - 200):
                             </label>
                             <input
@@ -869,12 +870,12 @@ export default function AdminBatchDashboard({
                               max={200}
                               value={addFleetQty}
                               onChange={(e) => setAddFleetQty(Number(e.target.value) || 1)}
-                              className="w-28 min-h-[44px] px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono text-center"
+                              className="w-28 min-h-[46px] px-3 py-2 text-xs font-mono text-center kuwi-input"
                             />
                             <button
                               type="submit"
                               disabled={isPending}
-                              className="min-h-[44px] px-4 py-2 bg-[#181818] text-white font-semibold rounded-xl text-xs cursor-pointer"
+                              className="min-h-[46px] px-4 py-2 kuwi-cta-lime rounded-xl text-xs cursor-pointer"
                             >
                               توليد وإضافة للأسطول
                             </button>
@@ -884,7 +885,7 @@ export default function AdminBatchDashboard({
                         {expandedEmailCompanyId === co.id && (
                           <form
                             onSubmit={(e) => handleUpdateCompanyEmail(e, co.id)}
-                            className="p-3.5 bg-white rounded-xl border border-neutral-200 flex flex-col sm:flex-row gap-2"
+                            className="p-3.5 bg-[#13131A] rounded-xl border border-white/10 flex flex-col sm:flex-row gap-2"
                           >
                             <input
                               type="email"
@@ -892,12 +893,12 @@ export default function AdminBatchDashboard({
                               value={companyEmailDraft}
                               onChange={(e) => setCompanyEmailDraft(e.target.value)}
                               placeholder="manager@company.com"
-                              className="flex-1 min-h-[44px] px-3 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono text-left"
+                              className="flex-1 min-h-[46px] px-3 py-2 text-xs font-mono text-left kuwi-input"
                             />
                             <button
                               type="submit"
                               disabled={isPending}
-                              className="min-h-[44px] px-4 py-2 bg-[#181818] text-white font-semibold rounded-xl text-xs cursor-pointer"
+                              className="min-h-[46px] px-4 py-2 kuwi-cta-violet rounded-xl text-xs cursor-pointer"
                             >
                               حفظ البريد
                             </button>
@@ -916,21 +917,21 @@ export default function AdminBatchDashboard({
         {activeTab === 'individuals' && (
           <div className="flex flex-col gap-6">
             {createdResult && (
-              <div className="bg-[#181818] text-white p-6 sm:p-8 rounded-3xl border border-neutral-800 flex flex-col gap-5">
+              <div className="kuwi-admin-surface border-[#C8FF2E]/45 p-5 sm:p-7 rounded-3xl flex flex-col gap-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <span className="inline-block px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold mb-2">
+                    <span className="inline-block px-3 py-1 rounded-full bg-[#C8FF2E]/15 border border-[#C8FF2E]/35 text-[#C8FF2E] text-xs font-bold mb-2">
                       الكارت جاهز للتسليم والبرمجة الآن
                     </span>
-                    <h2 className="text-xl font-semibold">
-                      كود الشريحة: <span className="font-mono text-emerald-400">{createdResult.code}</span>
+                    <h2 className="text-xl font-black text-white">
+                      كود الشريحة: <span className="font-mono text-[#C8FF2E]">{createdResult.code}</span>
                     </h2>
                   </div>
                   <a
                     href={`/c/${createdResult.slug}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] px-5 py-2.5 bg-white text-neutral-950 font-semibold rounded-xl text-xs inline-flex items-center gap-2"
+                    className="min-h-[44px] px-5 py-2.5 kuwi-cta-lime rounded-xl text-xs inline-flex items-center justify-center gap-2"
                   >
                     <span>معاينة الكارت الحي</span>
                     <ArrowUpLeftIcon size={15} />
@@ -938,50 +939,50 @@ export default function AdminBatchDashboard({
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="p-4 rounded-2xl bg-[#272727] border border-white/10 flex flex-col justify-between gap-3">
+                  <div className="p-4 rounded-2xl bg-[#0B0B0F] border border-white/10 flex flex-col justify-between gap-3">
                     <div>
-                      <div className="text-xs font-semibold text-white mb-1">
+                      <div className="text-xs font-bold text-white mb-1">
                         1. رابط برمجة شريحة الـ NFC والـ QR
                       </div>
-                      <p className="text-xs text-neutral-400 font-mono break-all" dir="ltr">
+                      <p className="text-xs text-[#9A9AB0] font-mono break-all" dir="ltr">
                         {origin}/q/{createdResult.code}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => copyText(`${origin}/q/${createdResult.code}`, 'res_nfc')}
-                      className="min-h-[44px] py-2 px-3 bg-white text-neutral-950 font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] py-2 px-3 kuwi-cta-lime rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       {copiedKey === 'res_nfc' ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
                       <span>نسخ رابط الـ NFC</span>
                     </button>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-[#272727] border border-white/10 flex flex-col justify-between gap-3">
+                  <div className="p-4 rounded-2xl bg-[#0B0B0F] border border-white/10 flex flex-col justify-between gap-3">
                     <div>
-                      <div className="text-xs font-semibold text-white mb-1">
+                      <div className="text-xs font-bold text-white mb-1">
                         2. الرابط المباشر لصفحة العميل
                       </div>
-                      <p className="text-xs text-neutral-400 font-mono break-all" dir="ltr">
+                      <p className="text-xs text-[#9A9AB0] font-mono break-all" dir="ltr">
                         {origin}/c/{createdResult.slug}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => copyText(`${origin}/c/${createdResult.slug}`, 'res_c')}
-                      className="min-h-[44px] py-2 px-3 bg-neutral-800 hover:bg-neutral-700 text-white border border-white/10 font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] py-2 px-3 rounded-xl bg-[#1B1B26] border border-white/15 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      {copiedKey === 'res_c' ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                      {copiedKey === 'res_c' ? <CheckIcon size={14} className="text-[#C8FF2E]" /> : <CopyIcon size={14} />}
                       <span>نسخ رابط الصفحة</span>
                     </button>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-[#272727] border border-white/10 flex flex-col justify-between gap-3">
+                  <div className="p-4 rounded-2xl bg-[#0B0B0F] border border-white/10 flex flex-col justify-between gap-3">
                     <div>
-                      <div className="text-xs font-semibold text-white mb-1">
+                      <div className="text-xs font-bold text-white mb-1">
                         3. رابط تسليم الملكية للعميل (واتساب)
                       </div>
-                      <p className="text-xs text-neutral-400 font-mono break-all" dir="ltr">
+                      <p className="text-xs text-[#9A9AB0] font-mono break-all" dir="ltr">
                         {origin}/activate/{createdResult.code}
                       </p>
                     </div>
@@ -990,7 +991,7 @@ export default function AdminBatchDashboard({
                       onClick={() =>
                         copyText(`${origin}/activate/${createdResult.code}`, 'res_claim')
                       }
-                      className="min-h-[44px] py-2 px-3 bg-emerald-500 text-neutral-950 font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] py-2 px-3 kuwi-cta-violet rounded-xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       {copiedKey === 'res_claim' ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
                       <span>نسخ رابط تملك العميل</span>
@@ -1000,19 +1001,19 @@ export default function AdminBatchDashboard({
               </div>
             )}
 
-            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200">
-              <div className="mb-6 pb-4 border-b border-neutral-100">
-                <h2 className="text-lg font-semibold text-neutral-950">
+            <div className="kuwi-admin-surface p-5 sm:p-7 rounded-3xl">
+              <div className="mb-6 pb-4 border-b border-white/10">
+                <h2 className="text-lg font-black text-white">
                   إنشاء وتجهيز كارت عميل فردي في خطوة واحدة
                 </h2>
-                <p className="text-xs text-neutral-500 mt-0.5">
+                <p className="text-xs text-[#C8C8D6] mt-0.5 leading-relaxed">
                   يُنشئ الكارت مفعّلاً وجاهزاً للعمل فوراً، مع بقاء إمكانية استلام العميل لملكيته بحسابه الشخصي متى شاء.
                 </p>
               </div>
 
               <form onSubmit={handleProvisionIndividual} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     اسم العميل الكامل *
                   </label>
                   <input
@@ -1022,12 +1023,12 @@ export default function AdminBatchDashboard({
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="الاسم الكامل للعميل"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     الرابط المخصص الاختياري (Slug)
                   </label>
                   <input
@@ -1037,12 +1038,12 @@ export default function AdminBatchDashboard({
                     value={customSlug}
                     onChange={(e) => setCustomSlug(e.target.value)}
                     placeholder="client-name"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono text-left"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm font-mono text-left kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     المسمى الوظيفي
                   </label>
                   <input
@@ -1051,12 +1052,12 @@ export default function AdminBatchDashboard({
                     value={jobTitle}
                     onChange={(e) => setJobTitle(e.target.value)}
                     placeholder="المسمى الوظيفي"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     الشركة / الجهة
                   </label>
                   <input
@@ -1065,12 +1066,12 @@ export default function AdminBatchDashboard({
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
                     placeholder="اسم الشركة أو الجهة"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     رقم الموبايل الأول
                   </label>
                   <input
@@ -1080,12 +1081,12 @@ export default function AdminBatchDashboard({
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="010xxxxxxxx"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono text-left"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm font-mono text-left kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     رقم الموبايل الثاني (إضافي)
                   </label>
                   <input
@@ -1095,12 +1096,12 @@ export default function AdminBatchDashboard({
                     value={phone2}
                     onChange={(e) => setPhone2(e.target.value)}
                     placeholder="011xxxxxxxx"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono text-left"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm font-mono text-left kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     رقم واتساب
                   </label>
                   <input
@@ -1110,12 +1111,12 @@ export default function AdminBatchDashboard({
                     value={whatsapp}
                     onChange={(e) => setWhatsapp(e.target.value)}
                     placeholder="010xxxxxxxx"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono text-left"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm font-mono text-left kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     البريد الإلكتروني (اختياري)
                   </label>
                   <input
@@ -1125,12 +1126,12 @@ export default function AdminBatchDashboard({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="client@email.com"
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono text-left"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm font-mono text-left kuwi-input"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     رابط LinkedIn
                   </label>
                   <input
@@ -1140,12 +1141,12 @@ export default function AdminBatchDashboard({
                     value={linkedin}
                     onChange={(e) => setLinkedin(e.target.value)}
                     placeholder="https://www.linkedin.com/in/..."
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono text-left"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-xs font-mono text-left kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     رابط Instagram
                   </label>
                   <input
@@ -1155,12 +1156,12 @@ export default function AdminBatchDashboard({
                     value={instagram}
                     onChange={(e) => setInstagram(e.target.value)}
                     placeholder="https://www.instagram.com/..."
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono text-left"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-xs font-mono text-left kuwi-input"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     رابط Facebook
                   </label>
                   <input
@@ -1170,12 +1171,12 @@ export default function AdminBatchDashboard({
                     value={facebook}
                     onChange={(e) => setFacebook(e.target.value)}
                     placeholder="https://www.facebook.com/..."
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono text-left"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-xs font-mono text-left kuwi-input"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     نبذة تعريفية
                   </label>
                   <input
@@ -1184,12 +1185,12 @@ export default function AdminBatchDashboard({
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                     placeholder="نبذة مختصرة تظهر تحت الاسم..."
-                    className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm"
+                    className="w-full min-h-[46px] px-3.5 py-2.5 text-sm kuwi-input"
                   />
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
+                  <label className="block text-xs font-semibold text-[#C8C8D6] mb-2">
                     تصميم الواجهة
                   </label>
                   <div className="flex flex-wrap gap-2">
@@ -1204,10 +1205,10 @@ export default function AdminBatchDashboard({
                         key={t.id}
                         type="button"
                         onClick={() => setSurfaceTheme(t.id as CardSurfaceTheme)}
-                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer transition ${
                           surfaceTheme === t.id
-                            ? 'bg-[#181818] text-white border-[#181818]'
-                            : 'bg-neutral-50 text-neutral-700 border-neutral-200'
+                            ? 'bg-[#7C3AED] text-white border-[#C8FF2E]/60'
+                            : 'bg-[#0B0B0F] text-[#C8C8D6] border-white/15 hover:text-white'
                         }`}
                       >
                         {t.label}
@@ -1220,7 +1221,7 @@ export default function AdminBatchDashboard({
                   <button
                     type="submit"
                     disabled={isPending}
-                    className="min-h-[50px] py-3 px-8 bg-[#181818] hover:bg-neutral-800 active:scale-[0.98] text-white font-semibold rounded-xl text-sm transition cursor-pointer"
+                    className="min-h-[50px] py-3 px-8 kuwi-cta-lime rounded-2xl text-sm transition cursor-pointer disabled:opacity-60"
                   >
                     {isPending ? 'جاري التجهيز...' : 'إنشاء وتفعيل الكارت واستخراج روابط الـ NFC'}
                   </button>
@@ -1230,299 +1231,25 @@ export default function AdminBatchDashboard({
           </div>
         )}
 
-        {/* ================= TAB 5: BULK INVENTORY & ALL CARDS ================= */}
+        {/* ================= TAB 5: BULK INVENTORY, SORTING, PAGINATION & TRASH ================= */}
         {activeTab === 'inventory' && (
-          <div className="flex flex-col gap-6">
-            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200">
-              <h2 className="text-lg font-semibold text-neutral-950 mb-4">
-                توليد دفعة كروت خام للطباعة المسبقة (Bulk Generator)
-              </h2>
-
-              <form onSubmit={handleGenerateBatch} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    المنتج
-                  </label>
-                  <select
-                    name="product"
-                    value={bulkProduct}
-                    onChange={(e) => setBulkProduct(e.target.value as CardProduct)}
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-sm"
-                  >
-                    <option value="business">كارت أعمال (Business)</option>
-                    <option value="review">تقييمات جوجل (Review)</option>
-                    <option value="loyalty">ولاء مطاعم (Loyalty)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    اسم الدفعة
-                  </label>
-                  <input
-                    type="text"
-                    name="batch_name"
-                    required
-                    placeholder="Batch-01"
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono"
-                  />
-                </div>
-
-                {bulkProduct === 'loyalty' && (
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                      ربط بنظام ولاء (اختياري)
-                    </label>
-                    <select
-                      name="loyalty_slug"
-                      className="w-full min-h-[44px] px-3.5 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-sm"
-                    >
-                      <option value="">كروت خام بدون ربط مسبق</option>
-                      {loyaltyPrograms.map((p) => (
-                        <option key={p.id} value={p.slug}>
-                          {p.business_name} ({p.slug})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {bulkProduct === 'review' && (
-                  <div>
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                      رابط التقييم (اختياري)
-                    </label>
-                    <input
-                      type="url"
-                      name="target_url"
-                      dir="ltr"
-                      placeholder="https://g.page/r/..."
-                      className="w-full min-h-[44px] px-3.5 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono text-left"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                    الكمية (1 - 500)
-                  </label>
-                  <input
-                    type="number"
-                    name="quantity"
-                    dir="ltr"
-                    min={1}
-                    max={500}
-                    defaultValue={25}
-                    required
-                    className="w-full min-h-[44px] px-3.5 py-2 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono text-left"
-                  />
-                </div>
-
-                <div className="flex items-end">
-                  <button
-                    type="submit"
-                    disabled={isPending}
-                    className="w-full min-h-[44px] py-2.5 px-5 bg-[#181818] text-white font-semibold rounded-xl text-xs cursor-pointer"
-                  >
-                    توليد الدفعة
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            <div className="bg-white p-6 sm:p-8 rounded-3xl border border-neutral-200">
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
-                <h2 className="text-lg font-semibold text-neutral-950">
-                  جدول الكروت ({filteredCards.length})
-                </h2>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="بحث بالكود أو الاسم أو البريد..."
-                    className="min-h-[44px] px-3.5 py-1.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs"
-                  />
-                  <select
-                    value={productFilter}
-                    onChange={(e) => setProductFilter(e.target.value as 'ALL' | CardProduct)}
-                    className="min-h-[44px] px-3 py-1.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold"
-                  >
-                    <option value="ALL">كل الأنواع</option>
-                    <option value="business">كروت أعمال</option>
-                    <option value="review">تقييمات جوجل</option>
-                    <option value="loyalty">ولاء مطاعم</option>
-                  </select>
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value as 'ALL' | CardStatus)}
-                    className="min-h-[44px] px-3 py-1.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-semibold"
-                  >
-                    <option value="ALL">كل الحالات</option>
-                    <option value="unclaimed">غير مفعل</option>
-                    <option value="active">نشط</option>
-                    <option value="lost">مفقود</option>
-                    <option value="suspended">موقوف</option>
-                  </select>
-                  <select
-                    value={batchFilter}
-                    onChange={(e) => setBatchFilter(e.target.value)}
-                    className="min-h-[44px] px-3 py-1.5 bg-neutral-50 border border-neutral-200 rounded-xl text-xs font-mono"
-                  >
-                    <option value="ALL">كل الدفعات</option>
-                    {batches.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => handleExportCSV(filteredCards)}
-                    className="min-h-[44px] px-4 py-1.5 bg-[#181818] text-white font-semibold rounded-xl text-xs cursor-pointer"
-                  >
-                    تصدير CSV للطباعة
-                  </button>
-                </div>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-right text-xs">
-                  <thead>
-                    <tr className="border-b border-neutral-200 text-neutral-500">
-                      <th className="pb-3 pr-2">الكود</th>
-                      <th className="pb-3 px-2">النوع</th>
-                      <th className="pb-3 px-2">صاحب الكارت / الهدف</th>
-                      <th className="pb-3 px-2">المسحات</th>
-                      <th className="pb-3 px-2">الدفعة</th>
-                      <th className="pb-3 px-2">الحالة</th>
-                      <th className="pb-3 px-2">روابط وتحكم</th>
-                      <th className="pb-3 pl-2 text-left">معاينة</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-100">
-                    {filteredCards.map((card) => (
-                      <React.Fragment key={card.id}>
-                        <tr>
-                          <td className="py-3 pr-2 font-mono font-semibold text-neutral-950 text-sm">
-                            {card.code}
-                          </td>
-                          <td className="py-3 px-2 font-semibold text-neutral-700">
-                            {productLabelMap[card.product]}
-                          </td>
-                          <td className="py-3 px-2">
-                            <div className="font-medium text-neutral-900">
-                              {card.business_card?.full_name || card.target_url || 'غير مفعل'}
-                            </div>
-                            {card.owner_email && (
-                              <div className="text-[11px] text-neutral-500 font-mono" dir="ltr">
-                                {card.owner_email}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-3 px-2 font-mono font-semibold text-neutral-800">
-                            {card.scan_count || 0}
-                          </td>
-                          <td className="py-3 px-2 font-mono text-neutral-500">
-                            {card.batch_name || '—'}
-                          </td>
-                          <td className="py-3 px-2">
-                            <select
-                              value={card.status}
-                              onChange={(e) =>
-                                handleStatusChange(card.id, e.target.value as CardStatus)
-                              }
-                              className="min-h-[38px] px-2.5 py-1 bg-neutral-50 border border-neutral-200 rounded-lg text-xs font-semibold"
-                            >
-                              <option value="unclaimed">غير مفعل</option>
-                              <option value="active">نشط</option>
-                              <option value="lost">مفقود</option>
-                              <option value="suspended">موقوف</option>
-                            </select>
-                          </td>
-                          <td className="py-3 px-2">
-                            <div className="inline-flex flex-wrap items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  copyText(`${origin}/q/${card.code}`, `q_${card.id}`)
-                                }
-                                className="min-h-[36px] px-2.5 py-1 bg-neutral-100 hover:bg-neutral-200 rounded-lg font-medium cursor-pointer"
-                              >
-                                {copiedKey === `q_${card.id}` ? 'تم ✓' : 'رابط NFC'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  copyText(`${origin}/activate/${card.code}`, `act_${card.id}`)
-                                }
-                                className="min-h-[36px] px-2.5 py-1 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-lg font-medium cursor-pointer"
-                              >
-                                {copiedKey === `act_${card.id}` ? 'تم ✓' : 'رابط التفعيل'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setTransferCardId((prev) =>
-                                    prev === card.id ? null : card.id
-                                  );
-                                  setTransferEmailDraft(card.owner_email || '');
-                                }}
-                                className="min-h-[36px] px-2.5 py-1 bg-white border border-neutral-200 hover:bg-neutral-100 rounded-lg font-medium cursor-pointer"
-                              >
-                                نقل ملكية
-                              </button>
-                            </div>
-                          </td>
-                          <td className="py-3 pl-2 text-left">
-                            <a
-                              href={`/q/${card.code}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="font-semibold text-neutral-900 hover:underline"
-                            >
-                              فتح ↗
-                            </a>
-                          </td>
-                        </tr>
-                        {transferCardId === card.id && (
-                          <tr className="bg-neutral-50">
-                            <td colSpan={8} className="p-3">
-                              <form
-                                onSubmit={(e) => handleTransferCardOwner(e, card.id)}
-                                className="flex flex-col sm:flex-row sm:items-center gap-2"
-                              >
-                                <span className="text-xs font-semibold text-neutral-700 shrink-0">
-                                  نقل ملكية الكارت ({card.code}) إلى بريد:
-                                </span>
-                                <input
-                                  type="email"
-                                  dir="ltr"
-                                  required
-                                  value={transferEmailDraft}
-                                  onChange={(e) => setTransferEmailDraft(e.target.value)}
-                                  placeholder="client@email.com"
-                                  className="flex-1 min-h-[42px] px-3 py-1.5 bg-white border border-neutral-200 rounded-xl text-xs font-mono text-left"
-                                />
-                                <button
-                                  type="submit"
-                                  disabled={isPending}
-                                  className="min-h-[42px] px-4 py-1.5 bg-[#181818] text-white font-semibold rounded-xl text-xs cursor-pointer"
-                                >
-                                  تأكيد النقل
-                                </button>
-                              </form>
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+          <AdminCardsInventorySection
+            activeCards={cards}
+            trashedCards={trashedCards}
+            batches={batches}
+            loyaltyPrograms={loyaltyPrograms}
+            auditLogs={auditLogs}
+            schemaReady={schemaReady}
+            origin={origin}
+            copiedKey={copiedKey}
+            isParentPending={isPending}
+            onCopy={copyText}
+            onNotify={notify}
+            onExportCSV={handleExportCSV}
+            onGenerateBatch={handleGenerateBatch}
+            onStatusChange={handleStatusChange}
+            onTransferCardOwner={handleTransferCardOwner}
+          />
         )}
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getServerSupabaseEnv } from '@/lib/env';
@@ -90,15 +91,19 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
   const [params, dashboardData] = await Promise.all([searchParams, getAdminDashboardData()]);
 
   return (
-    <AdminBatchDashboard
-      key={params.tab || 'overview'}
-      cards={dashboardData.cards}
-      batches={dashboardData.batches}
-      companies={dashboardData.companies}
-      loyaltyPrograms={dashboardData.loyaltyPrograms}
-      stats={dashboardData.stats}
-      adminEmail={dashboardData.adminEmail || userEmail}
-      initialTab={params.tab}
-    />
+    <Suspense fallback={<div className="min-h-screen kuwi-ambient-bg" />}>
+      <AdminBatchDashboard
+        cards={dashboardData.cards}
+        trashedCards={dashboardData.trashedCards}
+        batches={dashboardData.batches}
+        companies={dashboardData.companies}
+        loyaltyPrograms={dashboardData.loyaltyPrograms}
+        auditLogs={dashboardData.auditLogs}
+        stats={dashboardData.stats}
+        schemaReady={dashboardData.schemaReady}
+        adminEmail={dashboardData.adminEmail || userEmail}
+        initialTab={params.tab}
+      />
+    </Suspense>
   );
 }
