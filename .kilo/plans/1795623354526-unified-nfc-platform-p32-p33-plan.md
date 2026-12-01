@@ -1,19 +1,22 @@
-# Finalized Plan: Git State Check, Sync-Latest Branch Creation, and Push to GitHub
+# Plan: Robust Paginated Auth User Email Lookup Repair
 
 ## Overview
-Check project Git state, verify uncommitted/untracked files (ensuring no secrets or `.env` files are included), determine deployment source/branch, create and push a new branch named `sync-latest` to origin without a PR, and confirm admin loyalty generator file paths.
+Implement a robust, paginated Supabase Admin `listUsers` email lookup utility with explicit result states (`found`, `not_found`, `lookup_error`), whitespace/case normalization, bounded page iteration, server-side-only sanitized logging, and safe Arabic error messages across all callers (`app/actions/admin.ts` and `app/actions/dashboard.ts`).
 
-## Detailed Steps for Implementation Agent
-1. **Git State Inspection:**
-   - Run `git status`, `git branch -a`, `git log --oneline -10`, and `git remote -v`.
-2. **Untracked / Uncommitted File Check:**
-   - Verify `.kilo/run-script.ps1` is untracked and ensure `.gitignore` correctly ignores `.env*`, `node_modules/`, etc.
-3. **Deployment Branch & Source Check:**
-   - Inspect CI/CD workflows, wrangler configuration, or package scripts to verify Cloudflare/Vercel deployment setup.
-4. **Branch & Push (`sync-latest`):**
-   - Create and switch to new branch `sync-latest` from current HEAD (`feature/competitor-parity`).
-   - Add `.kilo/run-script.ps1` or relevant changes, commit with clear message, and push to `origin sync-latest` (without modifying `main`, no PR).
-5. **Loyalty Generator Confirmation:**
-   - Verify admin loyalty generator code existence and list file paths (`app/actions/loyalty-merchant.ts`, `components/loyalty/MerchantLoyaltyDashboard.tsx`, `app/dashboard/loyalty/page.tsx`, etc.).
-6. **Final Status:**
-   - Show final `git status` and GitHub branch name.
+## Detailed Steps & File Plan
+1. **Robust Email Lookup Utility (`findAuthUserByEmail` in `app/actions/admin.ts` & dashboard lookup):**
+   - Return `{ status: 'found' | 'not_found' | 'lookup_error'; user?: { id: string; email?: string } }`.
+   - Normalize input email: `email.trim().toLowerCase()`.
+   - Iterate through Supabase `listUsers({ page, perPage: 1000 })` with a bounded page limit (max 10 pages).
+   - If page limit is reached without matching, treat as `lookup_error`.
+   - Catch all API errors, missing response data, and thrown exceptions as `lookup_error`.
+2. **Update Callers (`app/actions/admin.ts`, `app/actions/dashboard.ts`):**
+   - Update loyalty creation, owner assignment, and card ownership transfer.
+   - Preserve existing missing-account message for genuine `not_found`.
+   - Show safe Arabic message for `lookup_error` without exposing raw errors to browser.
+3. **Server-Side Sanitized Logging:**
+   - Log diagnostic status/code and context server-side only; never log credentials, tokens, env values, full user records, or customer emails.
+4. **Mocked Tests & Validation:**
+   - Cover first-page match, later-page match, whitespace/case normalization, genuine absence, API failure, thrown exception, malformed response, and page-limit exhaustion.
+5. **Plan Finalization:**
+   - Call `open_plan` and `plan_exit`.
