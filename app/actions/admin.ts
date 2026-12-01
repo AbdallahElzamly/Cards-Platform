@@ -114,17 +114,54 @@ async function getAdminUser() {
   }
 }
 
-async function findAuthUserByEmail(email: string): Promise<{ id: string; email?: string } | null> {
-  const normalized = email.trim().toLowerCase();
-  if (!normalized) return null;
+export type UserLookupResult =
+  | { status: 'found'; user: { id: string; email?: string } }
+  | { status: 'not_found' }
+  | { status: 'lookup_error'; code?: string };
 
-  const { data: listUsersData, error } = await supabaseAdmin.auth.admin.listUsers({
-    perPage: 1000,
-  });
-  if (error || !listUsersData?.users) return null;
+export async function findAuthUserByEmail(email: string): Promise<UserLookupResult> {
+  const normalized = email?.trim()?.toLowerCase() || '';
+  if (!normalized) return { status: 'not_found' };
 
-  const found = listUsersData.users.find((u) => u.email?.toLowerCase() === normalized);
-  return found ? { id: found.id, email: found.email } : null;
+  let page = 1;
+  const perPage = 1000;
+  const maxPages = 10; // Bounded iteration up to 10,000 users
+
+  try {
+    while (page <= maxPages) {
+      const { data, error } = await supabaseAdmin.auth.admin.listUsers({
+        page,
+        perPage,
+      });
+
+      if (error) {
+        console.error(`[AuthLookup] API error: status=${error.status || 'unknown'}`);
+        return { status: 'lookup_error', code: String(error.status || 'API_ERROR') };
+      }
+
+      if (!data || !Array.isArray(data.users)) {
+        console.error(`[AuthLookup] Malformed response data on page ${page}`);
+        return { status: 'lookup_error', code: 'MALFORMED_RESPONSE' };
+      }
+
+      const found = data.users.find((u) => u.email?.trim()?.toLowerCase() === normalized);
+      if (found) {
+        return { status: 'found', user: { id: found.id, email: found.email } };
+      }
+
+      if (data.users.length < perPage) {
+        return { status: 'not_found' };
+      }
+
+      page++;
+    }
+
+    console.error(`[AuthLookup] Page limit exhaustion reached (${maxPages} pages)`);
+    return { status: 'lookup_error', code: 'PAGE_LIMIT_EXHAUSTION' };
+  } catch (err: any) {
+    console.error(`[AuthLookup] Thrown exception during lookup:`, err?.message || 'unknown');
+    return { status: 'lookup_error', code: 'THROWN_EXCEPTION' };
+  }
 }
 
 function generateUnambiguousCode(existingCodes: Set<string>): string {
@@ -367,13 +404,17 @@ export async function adminTransferCardOwnerAction(
       return { success: false, error: 'يرجى إدخال البريد الإلكتروني للمالك الجديد.' };
     }
 
-    const recipient = await findAuthUserByEmail(cleanEmail);
-    if (!recipient) {
+    const recipientRes = await findAuthUserByEmail(cleanEmail);
+    if (recipientRes.status === 'lookup_error') {
+      return { success: false, error: 'تعذر التحقق من حساب المستخدم بسبب خطأ مؤقت في النظام، يرجى المحاولة لاحقاً.' };
+    }
+    if (recipientRes.status === 'not_found') {
       return {
         success: false,
         error: `لا يوجد حساب مسجل بالبريد (${cleanEmail}) بعد. يمكن للعميل التسجيل أولاً أو استخدام رابط التفعيل.`,
       };
     }
+    const recipient = recipientRes.user;
 
     const { error: upErr } = await supabaseAdmin
       .from('cards')
@@ -685,13 +726,17 @@ export async function createLoyaltyProgramAction(formData: FormData): Promise<{
     const ownerEmailRaw = (formData.get('owner_email')?.toString() || '').trim().toLowerCase();
     let resolvedOwnerId = adminUser.id;
     if (ownerEmailRaw) {
-      const ownerUser = await findAuthUserByEmail(ownerEmailRaw);
-      if (!ownerUser) {
+      const ownerRes = await findAuthUserByEmail(ownerEmailRaw);
+      if (ownerRes.status === 'lookup_error') {
+        return { success: false, error: 'تعذر التحقق من حساب مالك النظام بسبب خطأ مؤقت في النظام، يرجى المحاولة لاحقاً.' };
+      }
+      if (ownerRes.status === 'not_found') {
         return {
           success: false,
           error: `لا يوجد حساب مسجل بالبريد (${ownerEmailRaw}) بعد. اترك حقل البريد فارغاً لإنشاء النظام تحت إدارتك الآن ويمكنك تعيين المالك لاحقاً.`,
         };
       }
+      const ownerUser = ownerRes.user;
       resolvedOwnerId = ownerUser.id;
 
       // Grant restaurant loyalty role only to newly assigned non-admin owners
@@ -909,13 +954,17 @@ export async function assignLoyaltyProgramOwnerAction(
       return { success: false, error: 'يرجى إدخال البريد الإلكتروني لمالك المطعم.' };
     }
 
-    const ownerUser = await findAuthUserByEmail(cleanEmail);
-    if (!ownerUser) {
+    const ownerRes = await findAuthUserByEmail(cleanEmail);
+    if (ownerRes.status === 'lookup_error') {
+      return { success: false, error: 'تعذر التحقق من حساب مالك المطعم بسبب خطأ مؤقت في النظام، يرجى المحاولة لاحقاً.' };
+    }
+    if (ownerRes.status === 'not_found') {
       return {
         success: false,
         error: `لا يوجد حساب مسجل بالبريد (${cleanEmail}) بعد. اطلب من صاحب المطعم إنشاء حساب أولاً.`,
       };
     }
+    const ownerUser = ownerRes.user;
 
     const { data: updated, error } = await supabaseAdmin
       .from('loyalty_programs')

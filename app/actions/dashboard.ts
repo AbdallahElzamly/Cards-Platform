@@ -10,6 +10,7 @@ import {
   sanitizeQrCustomConfig,
   validateQrColors,
 } from '@/lib/qr-contrast';
+import { findAuthUserByEmail } from '@/app/actions/admin';
 import { normalizeReviewLinks } from '@/lib/multi-reviews';
 import {
   CardDesignLayout,
@@ -1024,20 +1025,17 @@ export async function transferCardOwnershipAction(
       return { success: false, error: 'يرجى إدخال البريد الإلكتروني للعميل.' };
     }
 
-    const { data: listUsersData, error: listErr } = await supabaseAdmin.auth.admin.listUsers({
-      perPage: 1000,
-    });
-    if (listErr) {
-      return { success: false, error: 'تعذر البحث عن حساب العميل.' };
+    const lookupRes = await findAuthUserByEmail(email);
+    if (lookupRes.status === 'lookup_error') {
+      return { success: false, error: 'تعذر التحقق من حساب العميل بسبب خطأ مؤقت في النظام، يرجى المحاولة لاحقاً.' };
     }
-
-    const recipient = listUsersData?.users?.find((u) => u.email?.toLowerCase() === email);
-    if (!recipient) {
+    if (lookupRes.status === 'not_found') {
       return {
         success: false,
         error: `لا يوجد حساب مسجل بالبريد (${email}) بعد.`,
       };
     }
+    const recipient = lookupRes.user;
 
     const { error: updateErr } = await supabaseAdmin
       .from('cards')
