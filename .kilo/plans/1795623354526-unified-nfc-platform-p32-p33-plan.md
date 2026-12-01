@@ -1,18 +1,19 @@
-# Finalized Plan: Admin Separation (Individuals vs Companies) & Interactive Company Portal (`/org/[slug]`)
+# Finalized Plan: Git State Check, Sync-Latest Branch Creation, and Push to GitHub
 
 ## Overview
-Implement clear separation between Individuals (الأفراد) and Companies (الشركات) inside `/admin`, plus a dedicated interactive Company Workspace view/route on branch `main` while keeping `/dashboard/loyalty`, `/l/[slug]`, and `loyalty_*` tables 100% untouched.
+Check project Git state, verify uncommitted/untracked files (ensuring no secrets or `.env` files are included), determine deployment source/branch, create and push a new branch named `sync-latest` to origin without a PR, and confirm admin loyalty generator file paths.
 
-## Detailed Steps & File Plan
-1. **Admin Separation (`AdminBatchDashboard.tsx`, `app/admin/page.tsx`, `app/actions/admin.ts`):**
-   - Split `/admin` into two distinct tabs: **الأفراد (Individuals)** and **الشركات (Companies)**.
-   - Individuals tab: Batch generation, direct activation link copy (`/activate/<code>`), status management, and individual ownership transfer.
-   - Companies tab: Create/manage company workspaces (name, contact email, assigned batch), generate/copy a shareable **Company Interactive Portal Link** (`/org/[slug]`), and view summary stats.
-2. **Interactive Company Portal (`app/org/[slug]/page.tsx` & `CompanyPortalClient.tsx`):**
-   - Card Links for NFC / QR (`/q/[code]`, employee name, status).
-   - Who each card connected with (`card_leads`, visitor name, phone, note, timestamp, scan counts).
-   - One-click Excel CSV export with UTF-8 BOM (`\uFEFF`).
-   - Employee custody / reassignment (`تحديث عُهدة الموظف` & clearing leads option).
-3. **Verification & Push:**
-   - Run `npx tsc --noEmit` and `npm run build` with zero errors.
-   - Commit all changes and push to `main`.
+## Detailed Steps for Implementation Agent
+1. **Git State Inspection:**
+   - Run `git status`, `git branch -a`, `git log --oneline -10`, and `git remote -v`.
+2. **Untracked / Uncommitted File Check:**
+   - Verify `.kilo/run-script.ps1` is untracked and ensure `.gitignore` correctly ignores `.env*`, `node_modules/`, etc.
+3. **Deployment Branch & Source Check:**
+   - Inspect CI/CD workflows, wrangler configuration, or package scripts to verify Cloudflare/Vercel deployment setup.
+4. **Branch & Push (`sync-latest`):**
+   - Create and switch to new branch `sync-latest` from current HEAD (`feature/competitor-parity`).
+   - Add `.kilo/run-script.ps1` or relevant changes, commit with clear message, and push to `origin sync-latest` (without modifying `main`, no PR).
+5. **Loyalty Generator Confirmation:**
+   - Verify admin loyalty generator code existence and list file paths (`app/actions/loyalty-merchant.ts`, `components/loyalty/MerchantLoyaltyDashboard.tsx`, `app/dashboard/loyalty/page.tsx`, etc.).
+6. **Final Status:**
+   - Show final `git status` and GitHub branch name.
