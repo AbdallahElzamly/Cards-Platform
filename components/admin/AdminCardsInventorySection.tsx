@@ -66,12 +66,6 @@ interface AdminCardsInventorySectionProps {
   onUserClearedFilters?: () => void;
 }
 
-const PRODUCT_LABELS: Record<CardProduct, string> = {
-  business: 'كارت أعمال',
-  review: 'تقييم جوجل',
-  loyalty: 'ولاء مطاعم',
-};
-
 const STATUS_BADGE: Record<CardStatus, { label: string; cls: string }> = {
   unclaimed: {
     label: 'غير مفعل',
