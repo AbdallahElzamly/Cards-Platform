@@ -36,6 +36,29 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ar" dir="rtl" className="h-full antialiased dark">
+      <head>
+        <link
+          rel="preload"
+          href="/fonts/thmanyahsans-Regular.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/thmanyahsans-Bold.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/thmanyahsans-Black.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+      </head>
       <body className="font-sans min-h-full flex flex-col bg-[#0B0B0F] text-white selection:bg-[#C8FF2E] selection:text-[#0B0B0F] overflow-x-hidden">
         <div className="flex-1 flex flex-col">{children}</div>
         <SiteFooter />

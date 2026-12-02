@@ -124,7 +124,7 @@ export default async function Home() {
               </span>
 
               <h1
-                className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.2] text-white"
+                className="text-3xl sm:text-5xl font-black leading-[1.2] text-white"
                 style={{ textWrap: 'balance' }}
               >
                 كارت واحد في جيبك أو على الكاشير…{' '}

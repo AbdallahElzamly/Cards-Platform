@@ -56,9 +56,14 @@ assert.match(copyStudy, /David Ogilvy/);
 assert.match(copyStudy, /Joanna Wiebe/);
 assert.match(copyStudy, /Donald Miller/);
 assert.match(copyStudy, /gettap\.co/);
-assert.match(copyStudy, /\[DOSE_APPROVAL_PENDING\]/);
+assert.match(copyStudy, /Dose/);
+assert.match(copyStudy, /Approved by owner/);
 assert.match(copyStudy, /10 Hero Headline Options/);
 assert.match(copyStudy, /\|\s*20\s*\|/);
+
+const blogArticles = readRel('lib/blog-articles.ts');
+assert.doesNotMatch(blogArticles, /DOSE_APPROVAL_PENDING/);
+assert.match(blogArticles, /Dose/);
 
 // 2. Validate docs/kuwi-ads-copy.xlsx (9 sheets + row counts + RTL + clean policy scan)
 const xlsxPath = path.join(ROOT, 'docs', 'kuwi-ads-copy.xlsx');
@@ -137,15 +142,23 @@ for (const rel of filesToScan) {
 for (const pat of forbiddenPatterns) {
   assert.doesNotMatch(ssXml, pat, `Policy violation ${pat} inside docs/kuwi-ads-copy.xlsx`);
 }
+assert.doesNotMatch(ssXml, /DOSE_APPROVAL_PENDING/, 'Pending placeholder left in xlsx');
 
-// 4. Verify zero old Google logo card image on /google-reviews and exact prices preserved
+// 4. Verify zero old Google logo card image on /google-reviews, Dose proof published, hero copy + font preloads present
 const googleReviewsPage = readRel('app/google-reviews/page.tsx');
 assert.doesNotMatch(googleReviewsPage, /kuwi-google-review-card/);
 assert.doesNotMatch(googleReviewsPage, /<img\b/);
+assert.doesNotMatch(googleReviewsPage, /DOSE_APPROVAL_PENDING/);
 assert.match(googleReviewsPage, /'300'/);
 assert.match(googleReviewsPage, /'890'/);
 assert.match(googleReviewsPage, /'2,500'/);
-assert.match(googleReviewsPage, /\[DOSE_APPROVAL_PENDING\]/);
+assert.match(googleReviewsPage, /Dose/);
+assert.match(googleReviewsPage, /24/);
+assert.match(googleReviewsPage, /من غير ما يقيّمك/);
+assert.match(googleReviewsPage, /خلّي العميل يقيّمك في 3 ثواني/);
+
+const rootLayout = readRel('app/layout.tsx');
+assert.match(rootLayout, /thmanyahsans-Black\.woff2/);
 
 const individualsPage = readRel('app/individuals/page.tsx');
 assert.match(individualsPage, /'300'/);

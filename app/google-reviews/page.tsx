@@ -15,14 +15,14 @@ import {
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'كارت تقييمات جوجل الذكي من KUWI — عميلك خرج مبسوط؟ خليه يشارك رأيه في 3 ثواني',
+  title: 'كارت تقييمات جوجل الذكي من KUWI — خلّي العميل يقيّمك في 3 ثواني',
   description:
-    'كارت KUWI الذكي لتقييمات خرائط جوجل (NFC + QR). بيفتح نموذج التقييم الرسمي مباشرة في 3 ثواني من غير فلترة أو اختيار مسبق للنجوم، دفعة واحدة وبضمان 365 يوم.',
+    'عميلك خرج مبسوط من مكانك من غير ما يقيّمك؟ خلّي العميل يقيّمك في 3 ثواني بكارت KUWI الذكي (NFC + QR). بيفتح نموذج التقييم الرسمي مباشرة بدون فلترة وبضمان 365 يوم.',
   openGraph: {
     type: 'website',
     locale: 'ar_EG',
     siteName: 'KUWI',
-    title: 'كارت تقييمات جوجل الذكي من KUWI | NFC + QR للكافيهات والمطاعم والعيادات',
+    title: 'كارت تقييمات جوجل الذكي من KUWI | خلّي العميل يقيّمك في 3 ثواني',
     description:
       'لمسة NFC أو مسحة QR عند الكاشير تفتح صفحة تقييم جوجل الرسمية في 3 ثواني — بدون اشتراك سنوي وبضمان 365 يوم.',
   },
@@ -171,15 +171,19 @@ export default async function GoogleReviewsLandingPage() {
               </div>
 
               <h1
-                className="text-3xl sm:text-5xl font-black tracking-tight leading-tight text-white"
+                className="text-3xl sm:text-5xl font-black leading-[1.25] text-white"
                 style={{ textWrap: 'balance' }}
               >
-                عميلك خرج مبسوط من مكانك؟{' '}
-                <span className="text-[#C8FF2E]">خليه يشارك رأيه على جوجل في 3 ثواني.</span>
+                عميلك خرج مبسوط من مكانك من غير ما يقيّمك؟{' '}
+                <span className="text-[#C8FF2E]">وبس العملاء اللي مش راضيين بيعملوا تقييمات؟</span>
               </h1>
 
+              <div className="text-xl sm:text-2xl font-black text-white">
+                خلّي العميل يقيّمك في 3 ثواني!
+              </div>
+
               <p className="text-base text-[#C8C8D6] leading-relaxed">
-                كارت <strong className="text-white">KUWI الذكي</strong> بيشتغل بـ NFC على iPhone XR+ وأجهزة أندرويد الداعمة، ومعاه رمز QR على الضهر لكاميرا الموبايلات التانية — لمسة واحدة عند الكاشير تفتح صفحة التقييم الرسمية على جوجل ماب مباشرة، من غير تطبيقات ولا فلترة.
+                بكارت <strong className="text-white">KUWI الذكي</strong> (NFC على iPhone XR+ وأندرويد الداعم + QR على الضهر لكاميرا الموبايلات التانية)، لمسة واحدة عند الكاشير تفتح صفحة التقييم الرسمية على جوجل ماب مباشرة — بدون تطبيقات ولا فلترة.
               </p>
 
               {/* ONE Dominant Hero CTA */}
@@ -302,7 +306,7 @@ export default async function GoogleReviewsLandingPage() {
 
         <NfcTapGuide heading="الزبون يقرّب الكارت فين بالظبط؟" />
 
-        {/* Why KUWI story + [DOSE_APPROVAL_PENDING] proof + 3 core objections */}
+        {/* Why KUWI story + Approved Dose proof + 3 core objections */}
         <section className="py-14 px-4 sm:px-6 border-t border-white/10">
           <div className="max-w-5xl mx-auto flex flex-col gap-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -314,10 +318,10 @@ export default async function GoogleReviewsLandingPage() {
                 </p>
               </div>
               <div className="kuwi-glass border-[#7C3AED]/45 rounded-3xl p-6 flex flex-col gap-2.5">
-                <span className="text-[11px] font-bold text-[#C8FF2E]">تجربة ميدانية • [DOSE_APPROVAL_PENDING]</span>
-                <h2 className="text-lg font-black text-white">نتيجة الاستخدام المنتظم عند الكاشير</h2>
+                <span className="text-[11px] font-bold text-[#C8FF2E]">قصة نجاح حقيقية • مطعم Dose — الزقازيق</span>
+                <h2 className="text-lg font-black text-white">من 3 تقييمات لأكتر من 24 تقييم على جوجل في حوالي شهر</h2>
                 <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">
-                  اختبرنا كروت الكاشير وسكريبت الـ 10 ثواني مع مطعم شريك في الزقازيق [DOSE_APPROVAL_PENDING — بانتظار موافقة المالك لعرض الاسم والأرقام رسمياً].
+                  مطعم Dose في الزقازيق حط كروت KUWI (NFC + QR) عند الكاشير والطاولات وطلب من الزباين رأيهم الصادق وقت الدفع — فزادت تقييماته من 3 تقييمات لـ +24 تقييم في شهر واحد تقريباً بدون إعلانات زيادة.
                 </p>
               </div>
             </div>
