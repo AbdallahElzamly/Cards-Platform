@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
+import { isGoogleReviewCard, sanitizeVisibleFieldsForCardType } from '@/lib/card-type';
 import { validateSafeExternalUrl } from '@/lib/url-safety';
 import {
   CardSocialLinks,
@@ -357,7 +358,7 @@ export async function updateCardPrivacyAction(
   try {
     const { data: card } = await supabaseAdmin
       .from('cards')
-      .select('id, owner_id, batch_name, status')
+      .select('id, owner_id, batch_name, status, product')
       .eq('id', cardId)
       .single();
 
@@ -378,9 +379,10 @@ export async function updateCardPrivacyAction(
     const prevSocials = parseSocialLinks(existingBc.social_links);
     delete prevSocials.admin_provisioned;
 
+    const cleanVisibleFields = sanitizeVisibleFieldsForCardType(payload.visibleFields, card.product);
     const nextSocials: CardSocialLinks = {
       ...prevSocials,
-      visible_fields: payload.visibleFields,
+      visible_fields: cleanVisibleFields,
       privacy_preset: payload.preset || prevSocials.privacy_preset || 'full',
       privacy_mode_active:
         payload.privacyModeActive !== undefined
@@ -441,6 +443,13 @@ export async function updateCardGoogleReviewAction(
 
     if (!card || !(await canUserManageCard(user, card))) {
       return { success: false, error: 'غير مصرح لك بتعديل هذا الكارت.' };
+    }
+
+    if (!isGoogleReviewCard(card.product)) {
+      return {
+        success: false,
+        error: 'رابط تقييمات جوجل مخصص لكروت تقييمات جوجل (النشاطات التجارية) فقط.',
+      };
     }
 
     const trimmed = reviewUrl.trim();
@@ -513,7 +522,7 @@ export async function updateBusinessCardAction(
   try {
     const { data: card } = await supabaseAdmin
       .from('cards')
-      .select('id, code, owner_id, batch_name, status')
+      .select('id, code, owner_id, batch_name, status, product')
       .eq('id', cardId)
       .single();
 
@@ -545,9 +554,10 @@ export async function updateBusinessCardAction(
     const avatarUrlRaw = formData.get('avatar_url')?.toString();
     const socialLinksJson = formData.get('social_links_json')?.toString();
 
+    const allowGoogleReview = isGoogleReviewCard(card.product);
     const rawGoogleReview = (formData.get('google_review_url')?.toString() || '').trim();
     let safeGoogleReview: string | undefined;
-    if (formData.has('google_review_url') && rawGoogleReview) {
+    if (allowGoogleReview && formData.has('google_review_url') && rawGoogleReview) {
       const reviewCheck = validateSafeExternalUrl(rawGoogleReview);
       if (!reviewCheck.ok) {
         return { success: false, error: `رابط تقييمات جوجل غير صالح: ${reviewCheck.error}` };
@@ -555,7 +565,8 @@ export async function updateBusinessCardAction(
       safeGoogleReview = reviewCheck.url;
     }
 
-    const tapOpensGoogleReview = formData.get('tap_opens_google_review') === 'true';
+    const tapOpensGoogleReview =
+      allowGoogleReview && formData.get('tap_opens_google_review') === 'true';
 
     const prevSocials = parseSocialLinks(existingBc?.social_links);
     let parsedClientSocials: CardSocialLinks = {};
@@ -569,19 +580,28 @@ export async function updateBusinessCardAction(
 
     delete parsedClientSocials.admin_provisioned;
 
+    const mergedVisibleFields = sanitizeVisibleFieldsForCardType(
+      parsedClientSocials.visible_fields ?? prevSocials.visible_fields,
+      card.product
+    );
+
     const mergedSocials: CardSocialLinks = {
       ...prevSocials,
-      visible_fields: parsedClientSocials.visible_fields ?? prevSocials.visible_fields,
+      visible_fields: mergedVisibleFields,
       surface_theme: parsedClientSocials.surface_theme ?? prevSocials.surface_theme,
       privacy_preset: parsedClientSocials.privacy_preset ?? prevSocials.privacy_preset,
       privacy_mode_active:
         parsedClientSocials.privacy_mode_active ?? prevSocials.privacy_mode_active,
-      google_review_url: formData.has('google_review_url')
-        ? safeGoogleReview
-        : prevSocials.google_review_url,
-      tap_opens_google_review: formData.has('tap_opens_google_review')
-        ? Boolean(safeGoogleReview && tapOpensGoogleReview)
-        : prevSocials.tap_opens_google_review,
+      google_review_url: allowGoogleReview
+        ? formData.has('google_review_url')
+          ? safeGoogleReview
+          : prevSocials.google_review_url
+        : undefined,
+      tap_opens_google_review: allowGoogleReview
+        ? formData.has('tap_opens_google_review')
+          ? Boolean(safeGoogleReview && tapOpensGoogleReview)
+          : prevSocials.tap_opens_google_review
+        : false,
     };
 
     const socialFieldKeys = [
@@ -624,7 +644,7 @@ export async function updateBusinessCardAction(
       }
     }
 
-    if (formData.has('tap_opens_google_review')) {
+    if (allowGoogleReview && formData.has('tap_opens_google_review')) {
       await supabaseAdmin
         .from('cards')
         .update({ target_url: safeGoogleReview && tapOpensGoogleReview ? safeGoogleReview : null })

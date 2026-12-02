@@ -75,11 +75,11 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
   }
 
   // 2. Fetch parent card ownership & check current viewer auth (to exclude owner & logged-in users from visits)
-  let parentCard: { id: string; owner_id: string | null; status: string } | null = null;
+  let parentCard: { id: string; owner_id: string | null; status: string; product?: string | null } | null = null;
   if (card.card_id) {
     const { data: pCard } = await supabaseAdmin
       .from('cards')
-      .select('id, owner_id, status')
+      .select('id, owner_id, status, product')
       .eq('id', card.card_id)
       .maybeSingle();
     parentCard = pCard;
@@ -131,6 +131,7 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
     <SmartBusinessCardClient
       card={card as BusinessCard}
       cardId={card.card_id}
+      cardProduct={parentCard?.product || 'business'}
       isOwner={isOwner}
       isLost={isLost}
       isActivatedJustNow={sp.activated === '1'}
