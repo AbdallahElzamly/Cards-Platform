@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getIsAuthenticated } from '@/lib/auth-status';
 import SiteNavbar from '@/components/ui/SiteNavbar';
@@ -21,6 +22,20 @@ import {
 } from '@/components/ui/Icons';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'KUWI | كروت NFC + QR الذكية للأفراد والشركات وتقييمات جوجل في مصر',
+  description:
+    'كروت KUWI الذكية تشتغل بلمسة NFC أو مسحة QR: افتح صفحة تقييم جوجل لمكانك، احفظ رقمك في ثانية، أو أدر فريق مبيعاتك من مكان واحد بدون اشتراك سنوي.',
+  openGraph: {
+    type: 'website',
+    locale: 'ar_EG',
+    siteName: 'KUWI',
+    title: 'KUWI | كروت NFC + QR الذكية في مصر',
+    description:
+      'من كروت الأفراد لأسطول الشركات وتقييمات جوجل للكافيهات والمطاعم والعيادات — بتدفع مرة واحدة وبضمان 365 يوم.',
+  },
+};
 
 export default async function Home() {
   const isAuthenticated = await getIsAuthenticated();
@@ -109,18 +124,18 @@ export default async function Home() {
               </span>
 
               <h1
-                className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.2] text-white"
+                className="text-3xl sm:text-5xl font-black leading-[1.2] text-white"
                 style={{ textWrap: 'balance' }}
               >
-                كارتك الورقي بيضيع في أول أسبوع…{' '}
-                <span className="text-[#C8FF2E]">كارت KUWI بيحفظ رقمك في ثانية!</span>
+                كارت واحد في جيبك أو على الكاشير…{' '}
+                <span className="text-[#C8FF2E]">يحفظ رقمك أو يفتح تقييم جوجل في 3 ثواني!</span>
               </h1>
 
               <p
                 className="text-base sm:text-lg text-[#C8C8D6] leading-relaxed max-w-[54ch]"
                 style={{ textWrap: 'pretty' }}
               >
-                بلمسة NFC واحدة أو مسحة QR على ضهر الكارت، عميلك بيحفظ رقمك وواتسابك وحساباتك على آيفون وأندرويد فوراً — ومن غير أي تطبيقات.
+                بلمسة NFC على iPhone XR+ وأجهزة أندرويد الداعمة، أو بمسحة QR بكاميرا الموبايل من الضهر — عميلك يلاقي رقمك أو صفحة التقييم الرسمية فوراً من غير تطبيقات.
               </p>
 
               {/* ONE Main CTA */}
@@ -133,7 +148,7 @@ export default async function Home() {
                   <ArrowUpLeftIcon size={18} />
                 </Link>
                 <p className="text-xs text-[#9A9AB0]">
-                  يشتغل فوراً على آيفون وأندرويد • ضمان استبدال واسترداد 365 يوم
+                  NFC للحديث + QR لكاميرا الموبايلات التانية • ضمان استبدال واسترداد 365 يوم
                 </p>
               </div>
             </div>
@@ -297,6 +312,51 @@ export default async function Home() {
             'وعدّل بياناتك أو انقل عهدة موظفيك في ثواني من موبايلك',
           ]}
         />
+
+        {/* 3-Step How It Works + Why KUWI Story */}
+        <section className="py-14 px-4 sm:px-6 border-t border-white/10">
+          <div className="max-w-5xl mx-auto flex flex-col gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="kuwi-glass rounded-3xl p-6">
+                <div className="text-2xl font-black font-mono text-[#C8FF2E] mb-2">01</div>
+                <h3 className="text-base font-black text-white mb-1.5">اطلب وجهّز صفحتك</h3>
+                <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">
+                  بنبرمج كارتك برقمك أو رابط تقييم جوجل لمكانك قبل الشحن — وتقدر تعدّله في أي وقت.
+                </p>
+              </div>
+              <div className="kuwi-glass rounded-3xl p-6">
+                <div className="text-2xl font-black font-mono text-[#C8FF2E] mb-2">02</div>
+                <h3 className="text-base font-black text-white mb-1.5">لمسة NFC أو مسحة QR</h3>
+                <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">
+                  قرّب الكارت من ضهر الموبايل أو صوّر الـ QR بكاميرا التليفون — بدون تحميل أي برامج.
+                </p>
+              </div>
+              <div className="kuwi-glass rounded-3xl p-6">
+                <div className="text-2xl font-black font-mono text-[#C8FF2E] mb-2">03</div>
+                <h3 className="text-base font-black text-white mb-1.5">النتيجة في 3 ثواني</h3>
+                <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">
+                  عميلك يحفظ رقمك بضغطة أو يشارك تقييمه الحقيقي على جوجل ماب قبل ما يخرج من الباب.
+                </p>
+              </div>
+            </div>
+
+            <div className="kuwi-glass border-[#7C3AED]/45 rounded-3xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-black text-[#C8FF2E]">ليه KUWI؟</span>
+                <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed max-w-3xl">
+                  عملنا KUWI في مصر عشان نخلّصك من كروت الورق اللي بتضيع، ومن اشتراكات البرامج السنوية بالدولار، ومن زباين راضيين بيمشوا من غير ما يلاقوا رابط تقييم مكانك بسهولة.
+                </p>
+              </div>
+              <Link
+                href="/blog"
+                className="min-h-[44px] px-5 py-2.5 kuwi-cta-violet rounded-xl text-xs inline-flex items-center justify-center gap-1.5 shrink-0"
+              >
+                <span>اقرأ الأدلة في مدونة KUWI</span>
+                <ArrowUpLeftIcon size={15} />
+              </Link>
+            </div>
+          </div>
+        </section>
 
         {/* Value-Stacked Pricing (Zero discounts, Zero crossed-out prices, Zero acrylic stands) */}
         <section id="pricing" className="py-16 sm:py-20 px-4 sm:px-6 border-t border-white/10">
