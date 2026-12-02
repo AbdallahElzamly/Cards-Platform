@@ -9,6 +9,7 @@ export default function KuwiCardMockup() {
   return (
     <div className="w-full max-w-[400px] mx-auto flex flex-col items-center gap-4">
       <div
+        aria-live="polite"
         className="relative w-full aspect-[1.586/1] rounded-[24px] p-5 sm:p-6 overflow-hidden border border-white/15 shadow-[0_28px_60px_-20px_rgba(124,58,237,0.55)] transition-transform duration-300 hover:-translate-y-1"
         style={{
           background:
@@ -41,8 +42,8 @@ export default function KuwiCardMockup() {
               </div>
 
               {/* NFC Wave Mark */}
-              <div className="flex items-center gap-1.5 text-[#C8FF2E]" aria-label="تقنية NFC">
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+              <div className="flex items-center gap-1.5 text-[#C8FF2E]" role="img" aria-label="تقنية NFC">
+                <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
                   <path d="M6.5 8.5a6 6 0 0 1 0 7" />
                   <path d="M10 6a9.5 9.5 0 0 1 0 12" />
                   <path d="M13.5 3.5a13 13 0 0 1 0 17" />
@@ -52,7 +53,7 @@ export default function KuwiCardMockup() {
 
             <div className="flex items-end justify-between gap-3">
               <div>
-                <div className="text-xs font-medium text-[#A78BFA] mb-1">لمسة واحدة على أي موبايل</div>
+                <div className="text-xs font-medium text-[#A78BFA] mb-1">لمسة NFC سريعة أو مسحة QR</div>
                 <div className="text-lg sm:text-xl font-black text-white leading-tight">
                   كارتك الذكي مدى الحياة
                 </div>
@@ -75,7 +76,7 @@ export default function KuwiCardMockup() {
 
             <div className="flex items-center justify-between gap-4">
               <div className="flex-1">
-                <div className="text-base font-black text-white mb-1">شغّال على أي موبايل</div>
+                <div className="text-base font-black text-white mb-1">بديل QR جاهز بالكاميرا</div>
                 <p className="text-xs text-[#C8C8D6] leading-relaxed">
                   لو الموبايل مفيهوش NFC، الكاميرا بتمسح الـ QR وتفتح بطاقتك في ثانية.
                 </p>
@@ -90,8 +91,9 @@ export default function KuwiCardMockup() {
 
       <button
         type="button"
+        aria-pressed={side === 'back'}
         onClick={() => setSide((s) => (s === 'front' ? 'back' : 'front'))}
-        className="min-h-[44px] px-4 py-2 rounded-full kuwi-glass-interactive text-xs font-bold text-[#C8C8D6] hover:text-white inline-flex items-center gap-2 cursor-pointer"
+        className="min-h-[44px] px-4 py-2 rounded-full kuwi-glass-interactive text-xs font-bold text-[#C8C8D6] hover:text-white inline-flex items-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C8FF2E] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0B0F]"
       >
         <RefreshIcon size={15} className="text-[#C8FF2E]" />
         <span>{side === 'front' ? 'اقلب الكارت: شوف الـ QR على الضهر' : 'ارجع للوش: شوف شريحة الـ NFC'}</span>
