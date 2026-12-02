@@ -16,6 +16,7 @@ const PRODUCT_LINKS = [
   { href: '/business', label: 'الشركات' },
   { href: '/restaurants', label: 'ولاء المطاعم' },
   { href: '/google-reviews', label: 'تقييمات جوجل' },
+  { href: '/blog', label: 'المدونة' },
 ];
 
 const MARKETING_AND_LEGAL_ROUTES = new Set([
@@ -24,6 +25,7 @@ const MARKETING_AND_LEGAL_ROUTES = new Set([
   '/business',
   '/restaurants',
   '/google-reviews',
+  '/blog',
   '/tap-guide',
   '/terms',
   '/privacy',
@@ -34,7 +36,8 @@ const MARKETING_AND_LEGAL_ROUTES = new Set([
 export default function SiteFooter() {
   const pathname = usePathname() || '/';
   const isDashboard = pathname === '/dashboard' || pathname.startsWith('/dashboard/');
-  const isMarketingOrLegal = MARKETING_AND_LEGAL_ROUTES.has(pathname);
+  const isMarketingOrLegal =
+    MARKETING_AND_LEGAL_ROUTES.has(pathname) || pathname.startsWith('/blog/');
 
   return (
     <footer
