@@ -2152,7 +2152,7 @@ export default function UnifiedClientDashboard({
           className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-6 inset-x-3.5 z-50 max-w-md mx-auto pointer-events-auto"
         >
           <div
-            className={`kuwi-glass-strong rounded-2xl px-4 py-3 border shadow-2xl flex items-center justify-between gap-3 text-xs font-bold ${
+            className={`bg-[#14141F]/95 backdrop-blur-xl rounded-2xl px-4 py-3 border shadow-2xl flex items-center justify-between gap-3 text-xs font-bold ${
               errorMsg
                 ? 'border-rose-500/60 text-rose-200'
                 : 'border-[#C8FF2E]/60 text-[#C8FF2E]'

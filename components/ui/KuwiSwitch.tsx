@@ -87,7 +87,7 @@ export default function KuwiSwitch({
       } ${className}`}
     >
       <span className="min-w-0 flex-1 text-right">
-        <span className="block text-xs sm:text-sm font-bold truncate">{label}</span>
+        <span className="block text-xs sm:text-sm font-bold leading-snug">{label}</span>
         {description && (
           <span className="block text-[11px] text-[#9A9AB0] mt-0.5 leading-relaxed">
             {description}
