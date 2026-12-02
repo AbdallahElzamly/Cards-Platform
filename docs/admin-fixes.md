@@ -1,4 +1,6 @@
-# KUWI Super Admin Dashboard — 5×11 Expert Committee Audit & Architecture Log
+# KUWI Super Admin Dashboard & Customer UI — 5×11 Expert Committee Audit & Architecture Log
+
+## Part 1 — Super Admin Dashboard (`fix/admin-dashboard`)
 
 **Branch:** `fix/admin-dashboard` (branched from `main`)  
 **Release Mode:** PR Only — Zero deployments, zero changes to `main`, zero changes to pricing or payments.  
@@ -76,31 +78,23 @@ Approve and merge Alpha + Beta + Gamma while resolving every Delta red-team find
 
 ---
 
+## Part 3 — Customer Dashboard UI Fixes (`fix/customer-ui`)
+
+### Scope & Hard Constraints
+- Branch: `fix/customer-ui` branched from `main` (`a13cb09`) — small atomic commits, **PR only — never deploy, never touch `main`, payments, or pricing**.
+- Brand & Apple HIG (`toggles.md`, `right-to-left.md`, `layout.md`): `#0B0B0F` canvas, `#13131A` surfaces, `#7C3AED` primary, `#C8FF2E` accent lime, white text, `Thamanyah Sans`, RTL-first, clean minimal Apple spacing, `44px+` tap targets, mobile `390px`.
+- Rules: no review gating, no Google logo, no 5-star imagery, no discounts.
+
+---
+
 ### 1. Builder Proposals (Committees Alpha, Beta, Gamma — 11 Experts Each)
 
-#### Committee Alpha — Data, SQL/RPC & Caching Architecture (11 Experts)
-- Move heavy aggregation out of `getAdminDashboardData()` into PostgreSQL `SECURITY DEFINER` RPCs:
-  1. `public.get_admin_command_center_analytics(p_days integer)`: computes all 6 KPIs (`total_cards`, `active_cards`, `scans`, `new_cards_week`, `free_profiles`, `orders`) with previous-period comparisons and sparkline buckets; daily NFC vs QR vs other scan series; status & product breakdowns; top 10 shops/cards by taps; top batches; top cities (NO raw IPs, NO `ip_hash`, NO `actor_key`); and unified 15-item live activity feed across scans, newly provisioned cards, and audit logs.
-  2. `public.get_admin_cards_page(...)`: SQL-filtered, sorted, paginated query returning **only 25–100 rows per page** plus counts and distinct batches — completely eliminating full-table client transfer.
-- Wrap analytics reads in a **60-second server cache** (`unstable_cache` with `revalidate: 60` + tag `'admin-command-center-analytics'` + in-memory 60s TTL map) invalidated on admin mutations via `revalidateTag(..., { expire: 0 })`.
+- Pre-migration fallback query path in `app/actions/admin.ts` if `20261203` SQL RPC hasn't been executed yet in a target environment.
 
-#### Committee Beta — Visual Dashboard & Charting UX (11 Experts)
-- Bundle **tree-shaken `chart.js`** (~22 KB gzipped, zero React 19 peer conflicts) with manual controller registration (`LineController`, `DoughnutController`, `BarController` + `Tooltip`) + zero-dependency SVG `<KuwiSparkline>`.
-- Structure the Command Center (`?tab=overview`) in clear Apple HIG hierarchy (`charting-data.md`, `charts.md`, `right-to-left.md`):
-  1. Period switcher (`٧ أيام` | `٣٠ يوم` | `٩٠ يوم`), manual refresh button, and `كاش ٦٠ ثانية` status pill.
-  2. Active cross-filter banner + 6 KPI sparkline cards.
-  3. Curved Area/Line Chart (`اللمسات ومسحات QR مع الوقت`: `#C8FF2E` NFC vs `#7C3AED` QR).
-  4. Dual Donut Row: Cards by Status (`متفعل / مع عملاء`, `لسه متفعلش`, `مفقود / موقوف`, `سلة المحذوفات`) & Cards by Product (`كارت أعمال`, `تقييم جوجل`, `ولاء مطاعم`).
-  5. Dual Horizontal Bar Row: Top 10 Shops/Cards by Taps & Cards by Batch.
-  6. Dual Insights Row: Top Egyptian Governorates ranked progress list (`أكتر المحافظات تفاعلاً`) & Live Activity Feed (`آخر اللي حصل على المنصة`).
-  7. Embedded `<AdminCardsInventorySection embeddedInOverview showBulkGenerator={false} />` directly underneath so clicking any KPI, donut slice, bar, or feed item immediately filters the server-paginated table and scrolls smoothly to it.
-
-#### Committee Gamma — Egyptian Arabic UX, Zero-Data States & Resilience (11 Experts)
-- Pure domain module `lib/admin-analytics.ts`:
-  - `computePeriodDelta` with explicit zero-division guards (`نفس المعدل`, `جديد الفترة دي`).
-  - `normalizeEgyptGovernorate` mapping English/Arabic/URL-encoded city strings into clean Arabic governorate names (القاهرة، الجيزة، الإسكندرية، الدقهلية، ...، خارج مصر، غير محدد).
-  - `buildEmptyAnalytics` so every chart renders clean friendly empty states (`لسه مفيش لمسات في الفترة دي`) and geometric skeleton loaders (`isLoading`) even with zero rows.
-  - Pre-migration fallback query path in `app/actions/admin.ts` if `20261203` SQL RPC hasn't been executed yet in a target environment.
+#### Customer UI — Committees Alpha, Beta, Gamma (11 Experts Each)
+- Define `lib/card-type.ts` (`isGoogleReviewCard`, `isPersonalCard`, `getCardTypeMeta`, `sanitizeVisibleFieldsForCardType`) and enforce strict separation in backend actions, `/q/[code]`, `/c/[slug]`, `SmartBusinessCardClient`, and Admin creation/table.
+- Create accessible RTL `<KuwiSwitch>` (`components/ui/KuwiSwitch.tsx`) with `min-h-[44px]` tap targets, `#C8FF2E` active track, `-translate-x-[22px]` in RTL, and `navigator.vibrate(10)` feedback.
+- Hide Google review UI on non-`review` cards and upgrade all Privacy/Edit toggles in `UnifiedClientDashboard.tsx` to `<KuwiSwitch>`.
 
 ---
 
@@ -114,14 +108,16 @@ Approve and merge Alpha + Beta + Gamma while resolving every Delta red-team find
 | D4 | **Bundle Bloat & React 19 Compatibility** (installing heavy SVG/d3 libraries inflating bundle or failing peer deps) | Install `chart.js` with explicit tree-shaken controller registration in `lib/chart-setup.ts`, dynamically destroying `Chart` instances cleanly on effect cleanup. |
 | D5 | **390px Mobile Clipping & Unreadable Labels** (tiny donut slices untappable on touch screens, long Arabic shop/batch labels overflowing canvas, out-of-bounds tooltips) | Pair clickable donuts & bars with `min-h-[44px]` accessible legend/filter buttons, truncate canvas tick labels to 16 chars while showing full label in tooltip, use `2-column` KPI grid on `390px`, enforce zero horizontal overflow. |
 | D6 | **Division-by-Zero & Pre-Migration Runtime Crash** (`previous === 0` producing `NaN%`, missing `card_order_requests` or un-migrated RPC crashing `/admin`) | Use `computePeriodDelta` deterministic branches, guard optional tables with `to_regclass(...) IS NOT NULL` in SQL, and fallback cleanly to bounded server aggregation if `42883` / `PGRST202` occurs. |
+| C-D1 | **Backend Bypass via Crafted FormData/Action Calls:** A personal-card user submits `google_review_url` or calls `updateCardGoogleReviewAction` directly even though UI hides it | `updateCardGoogleReviewAction` rejects non-`review` cards; `updateBusinessCardProfileAction` checks `isGoogleReviewCard(card.product)` and strips/ignores `google_review_url` & `tap_opens_google_review` from FormData and `social_links`. |
+| C-D2 | **Legacy `review_url` Data Leakage:** Older personal `business` cards created before separation may still have stale `google_review_url` or `tap_opens_google_review: true` in `business_cards` JSON | Gate `/q/[code]` redirect AND `SmartBusinessCardClient` public review button on `isGoogleReviewCard(card.product)` — never redirect or render Google review buttons on personal cards. |
+| C-D3 | **Rapid Toggle Stale State / Race Condition:** User taps 3 iOS switches quickly in succession on Privacy/Edit and the second response overwrites the first optimistic update | Keep `visibleFieldsRef` updated synchronously before `startTransition` and persist each instantaneous toggle cleanly with crisp confirmation toast feedback. |
+| C-D4 | **RTL Switch Direction & `390px` Mobile Fit:** Translating a switch the wrong direction on `dir="rtl"` confuses On vs Off; putting switches + long labels in cramped columns causes wrapping/clipping on `390px` | Explicitly test `dir="rtl"` knob translation & computed track background (`#C8FF2E` vs dark grey) and 1-column mobile / 2-column tablet grid at `390px` with `min-h-[44px]` tap targets and zero overflow. |
+| C-D5 | **Policy Compliance:** Any leftover "Google logo", "5 stars", discounts, or review gating language | Enforce static verification test checking all modified files and inspect `390px` screenshots for review cards as well as personal cards. |
 
 ---
 
 ### 3. Final Decision (Committee Epsilon — 11 Experts)
 
-Adopted the merged architecture with all 6 Delta mitigations as strict merge gates:
-- **SQL Migration:** `supabase/migrations/20261203_admin_command_center_analytics.sql` (strict `service_role` execute-only grants, covering indexes, SQL aggregation + SQL card pagination).
-- **Pure Domain + Query Engine:** `lib/admin-analytics.ts`, `lib/admin-cards-query.ts`, `types/smart-cards.ts`.
-- **60s Cached Server Layer + Paginated Cards:** `app/actions/admin.ts`, `app/admin/page.tsx`.
-- **Chart UI Suite (`chart.js` tree-shaken):** `lib/chart-setup.ts`, `components/admin/charts/{KuwiSparkline,KuwiScansAreaChart,KuwiDonutChart,KuwiHorizontalBarChart,AdminCommandCenterOverview}.tsx`, integrated with `AdminCardsInventorySection.tsx` & `AdminBatchDashboard.tsx`.
-- **Verification:** `scripts/test-admin-analytics.mjs`, `scripts/test-admin-dashboard.mjs`, ESLint, TypeScript `tsc --noEmit`, `next build`, and mobile `390px` + desktop `1440px` visual browser verification including zero-data state and clickable cross-filtering.
+Adopted both merged architectures with all Delta mitigations as strict merge gates:
+- **Admin Command Center:** `supabase/migrations/20261203_admin_command_center_analytics.sql`, `lib/admin-analytics.ts`, `lib/admin-cards-query.ts`, `lib/chart-setup.ts`, `components/admin/charts/*`.
+- **Customer UI Separation & Switches:** `lib/card-type.ts`, `components/ui/KuwiSwitch.tsx`, `UnifiedClientDashboard.tsx`, `SmartBusinessCardClient.tsx`.

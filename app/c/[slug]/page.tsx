@@ -80,6 +80,7 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
     id: string;
     owner_id: string | null;
     status: string;
+    product?: string | null;
     batch_name?: string | null;
     is_free_profile?: boolean | null;
     deleted_at?: string | null;
@@ -88,7 +89,7 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
   if (card.card_id) {
     const pCardAttempt = await supabaseAdmin
       .from('cards')
-      .select('id, owner_id, status, batch_name, is_free_profile, deleted_at')
+      .select('id, owner_id, status, product, batch_name, is_free_profile, deleted_at')
       .eq('id', card.card_id)
       .maybeSingle();
 
@@ -101,7 +102,7 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
     ) {
       const pCardFallback = await supabaseAdmin
         .from('cards')
-        .select('id, owner_id, status, batch_name')
+        .select('id, owner_id, status, product, batch_name')
         .eq('id', card.card_id)
         .maybeSingle();
       parentCard = pCardFallback.data as ParentCardRef | null;
@@ -179,6 +180,7 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
     <SmartBusinessCardClient
       card={card as BusinessCard}
       cardId={card.card_id}
+      cardProduct={parentCard?.product || 'business'}
       isOwner={isOwner}
       isFreeProfile={isFreeProfile}
       isLost={isLost}

@@ -5,6 +5,7 @@ import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
+import { isGoogleReviewCard } from '@/lib/card-type';
 import { generateRandomPin, hashDailyPin } from '@/lib/loyalty-crypto';
 import { encodeRewardTermsAndMenu } from '@/lib/loyalty-menu';
 import { computeFreeProfileConversionMetrics } from '@/lib/free-profile';
@@ -21,6 +22,7 @@ import {
   filterAndSortAdminCards,
   paginateItems,
 } from '@/lib/admin-cards-query';
+import { validateSafeExternalUrl } from '@/lib/url-safety';
 import {
   BusinessCard,
   Card,
@@ -304,6 +306,21 @@ export async function provisionIndividualClientCardAction(formData: FormData): P
       slug = `${slug}-${Math.floor(100 + Math.random() * 900)}`;
     }
 
+    const rawProduct = (formData.get('product')?.toString() || 'business').trim();
+    const resolvedProduct: CardProduct = rawProduct === 'review' ? 'review' : 'business';
+    const rawGoogleReviewUrl = (formData.get('google_review_url')?.toString() || '').trim();
+    let safeGoogleReviewUrl: string | undefined;
+    if (isGoogleReviewCard(resolvedProduct) && rawGoogleReviewUrl) {
+      const normalized = normalizeUrl(rawGoogleReviewUrl);
+      if (normalized) {
+        const reviewCheck = validateSafeExternalUrl(normalized);
+        if (!reviewCheck.ok) {
+          return { success: false, error: `رابط تقييم جوجل غير صالح: ${reviewCheck.error}` };
+        }
+        safeGoogleReviewUrl = reviewCheck.url;
+      }
+    }
+
     const socialLinks: CardSocialLinks = {
       phone2,
       linkedin: normalizeUrl(formData.get('linkedin')?.toString()),
@@ -313,6 +330,9 @@ export async function provisionIndividualClientCardAction(formData: FormData): P
       telegram: normalizeUrl(formData.get('telegram')?.toString()),
       location_url: normalizeUrl(formData.get('location_url')?.toString()),
       surface_theme: surfaceTheme,
+      google_review_url: isGoogleReviewCard(resolvedProduct) ? safeGoogleReviewUrl : undefined,
+      tap_opens_google_review:
+        isGoogleReviewCard(resolvedProduct) && Boolean(safeGoogleReviewUrl),
       admin_provisioned: true,
     };
 
@@ -321,7 +341,8 @@ export async function provisionIndividualClientCardAction(formData: FormData): P
       .insert({
         code,
         owner_id: adminUser.id,
-        product: 'business',
+        product: resolvedProduct,
+        target_url: isGoogleReviewCard(resolvedProduct) ? safeGoogleReviewUrl || null : null,
         status: 'active',
         batch_name: 'VIP-Individuals',
       })
@@ -344,6 +365,7 @@ export async function provisionIndividualClientCardAction(formData: FormData): P
       vodafone_cash: vodafoneCash,
       instapay_url: instapayUrl,
       avatar_url: avatarUrl,
+      google_review_url: isGoogleReviewCard(resolvedProduct) ? safeGoogleReviewUrl || null : null,
       theme_color: '#181818',
       social_links: socialLinks,
       is_active: true,

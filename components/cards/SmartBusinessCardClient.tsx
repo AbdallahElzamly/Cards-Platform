@@ -19,6 +19,7 @@ import {
   REVIEW_PLATFORM_LABELS_AR,
   getActivePublicReviewLinks,
 } from '@/lib/multi-reviews';
+import { isGoogleReviewCard } from '@/lib/card-type';
 import CardPwaRegistrar from '@/components/cards/CardPwaRegistrar';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import ProfileQrCard from '@/components/cards/ProfileQrCard';
@@ -54,6 +55,7 @@ import {
 interface SmartBusinessCardClientProps {
   card: BusinessCard;
   cardId?: string;
+  cardProduct?: string | null;
   isOwner?: boolean;
   isFreeProfile?: boolean;
   isLost?: boolean;
@@ -208,6 +210,7 @@ const QUICK_PRIVACY_TOGGLES: Array<{ key: string; label: string }> = [
 function SmartBusinessCardInner({
   card,
   cardId,
+  cardProduct = 'business',
   isOwner = false,
   isFreeProfile = false,
   isLost: isLostProp = false,
@@ -407,12 +410,17 @@ function SmartBusinessCardInner({
     (phone1 ? 1 : 0) + (whatsappUrl ? 1 : 0) + (phone2 ? 1 : 0) + (emailVisible ? 1 : 0);
   const emailSpansFull = emailVisible && contactTileCount % 2 === 1;
 
-  const rawGoogleReview = card.google_review_url || socials.google_review_url;
+  const allowGoogleReview = isGoogleReviewCard(cardProduct);
+  const rawGoogleReview = allowGoogleReview
+    ? card.google_review_url || socials.google_review_url
+    : null;
   const safeGoogleReview = rawGoogleReview
     ? validateSafeExternalUrl(String(rawGoogleReview))
     : null;
   const googleReviewUrl =
-    safeGoogleReview?.ok && isFieldVisible('google_review_url') ? safeGoogleReview.url : null;
+    allowGoogleReview && safeGoogleReview?.ok && isFieldVisible('google_review_url')
+      ? safeGoogleReview.url
+      : null;
 
   const profileUrl =
     typeof window !== 'undefined'

@@ -116,16 +116,40 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
     redirect(`/activate/${encodeURIComponent(card.code)}`);
   }
 
-  // 5. If active -> route based on product type
+  // 5. If active -> route strictly based on product type (personal business cards NEVER open Google review links)
   if (card.product === 'review') {
-    const check = validateSafeExternalUrl(card.target_url);
-    redirect(check.ok ? check.url : '/');
+    const { data: businessCard } = await supabaseAdmin
+      .from('business_cards')
+      .select('slug, social_links, google_review_url')
+      .eq('card_id', card.id)
+      .maybeSingle();
+
+    const socials = businessCard ? parseSocialLinks(businessCard.social_links) : {};
+    const reviewCandidate =
+      (businessCard as { google_review_url?: string | null } | null)?.google_review_url ||
+      socials.google_review_url ||
+      card.target_url;
+
+    const wantsDirectRedirect = socials.tap_opens_google_review !== false || !businessCard?.slug;
+    if (wantsDirectRedirect && reviewCandidate) {
+      const check = validateSafeExternalUrl(String(reviewCandidate));
+      if (check.ok) {
+        redirect(check.url);
+      }
+    }
+
+    if (businessCard?.slug) {
+      redirect(`/c/${businessCard.slug}?counted=1&src=${scanSource}`);
+    }
+
+    const fallbackCheck = validateSafeExternalUrl(card.target_url);
+    redirect(fallbackCheck.ok ? fallbackCheck.url : '/');
   }
 
   if (card.product === 'business') {
     const { data: businessCard } = await supabaseAdmin
       .from('business_cards')
-      .select('slug, social_links, google_review_url')
+      .select('slug, social_links')
       .eq('card_id', card.id)
       .maybeSingle();
 
@@ -134,18 +158,6 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
 
       if (socials.lost_mode && businessCard.slug) {
         redirect(`/c/${businessCard.slug}?lost=true&counted=1&src=${scanSource}`);
-      }
-
-      const reviewCandidate =
-        (businessCard as { google_review_url?: string | null }).google_review_url ||
-        socials.google_review_url ||
-        card.target_url;
-
-      if (socials.tap_opens_google_review && reviewCandidate) {
-        const check = validateSafeExternalUrl(String(reviewCandidate));
-        if (check.ok) {
-          redirect(check.url);
-        }
       }
 
       if (businessCard.slug) {
