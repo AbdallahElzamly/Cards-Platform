@@ -21,7 +21,6 @@ import {
   updateCardGoogleReviewAction,
   updateCardPrivacyAction,
   updateCardStatusModeAction,
-  updateReviewCardTargetUrlAction,
 } from '@/app/actions/dashboard';
 import { merchantSignOutAction } from '@/app/actions/auth';
 import { compressAvatarImage } from '@/lib/image-compress';
@@ -44,8 +43,11 @@ import PwaInstallBanner from './PwaInstallBanner';
 import MultiPlatformReviewsPanel from './MultiPlatformReviewsPanel';
 import AiArticleStudioPanel from './AiArticleStudioPanel';
 import MeetingNotesPanel from './MeetingNotesPanel';
+import ReviewTargetManagerPanel from './ReviewTargetManagerPanel';
+import ReportBrokenCardModal from './ReportBrokenCardModal';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
+import { Toggle } from '@/components/ui/Toggle';
 import {
   ArrowUpLeftIcon,
   BuildingIcon,
@@ -56,13 +58,22 @@ import {
   DownloadIcon,
   EditIcon,
   EyeIcon,
+  FacebookIcon,
+  GlobeIcon,
   HomeIcon,
+  InstagramIcon,
+  LinkedInIcon,
+  MailIcon,
+  PhoneIcon,
   QrCodeIcon,
   ShieldIcon,
   SparklesIcon,
   StarIcon,
+  TelegramIcon,
+  TikTokIcon,
   UsersIcon,
   WalletIcon,
+  WhatsAppIcon,
 } from '@/components/ui/Icons';
 
 interface UnifiedClientDashboardProps {
@@ -94,6 +105,96 @@ const PRIVACY_FIELD_ITEMS: Array<{ key: string; label: string }> = [
   { key: 'google_review_url', label: 'رابط تقييم جوجل' },
   { key: 'bio', label: 'النبذة التعريفية' },
 ];
+
+function getPrivacyFieldIcon(key: string) {
+  switch (key) {
+    case 'phone':
+    case 'phone2':
+      return <PhoneIcon size={15} />;
+    case 'whatsapp':
+      return <WhatsAppIcon size={15} />;
+    case 'email':
+      return <MailIcon size={15} />;
+    case 'website':
+      return <GlobeIcon size={15} />;
+    case 'linkedin':
+      return <LinkedInIcon size={15} />;
+    case 'instagram':
+      return <InstagramIcon size={15} />;
+    case 'facebook':
+      return <FacebookIcon size={15} />;
+    case 'tiktok':
+      return <TikTokIcon size={15} />;
+    case 'telegram':
+      return <TelegramIcon size={15} />;
+    case 'vodafone_cash':
+      return <WalletIcon size={15} />;
+    case 'instapay':
+      return <CreditCardIcon size={15} />;
+    case 'google_review_url':
+      return <StarIcon size={15} />;
+    default:
+      return <EditIcon size={15} />;
+  }
+}
+
+function PrivacyFieldToggleGrid({
+  items,
+  visibleFields,
+  onToggle,
+  idPrefix,
+  testId,
+  className = '',
+}: {
+  items: Array<{ key: string; label: string }>;
+  visibleFields: Record<string, boolean>;
+  onToggle: (key: string) => void;
+  idPrefix: string;
+  testId: string;
+  className?: string;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 ${className}`}
+    >
+      {items.map((item) => {
+        const shown = visibleFields[item.key] !== false;
+        const labelId = `${idPrefix}-${item.key}`;
+        return (
+          <div
+            key={item.key}
+            onClick={() => onToggle(item.key)}
+            className={`min-h-[48px] ps-2.5 pe-1 py-1.5 rounded-2xl border flex items-center justify-between gap-1.5 transition-colors duration-150 cursor-pointer select-none ${
+              shown
+                ? 'bg-white/[0.06] border-[#A3E635]/35 text-white'
+                : 'bg-white/[0.02] border-white/10 text-[#9A9AB0]'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <span className={`shrink-0 ${shown ? 'text-[#A3E635]' : 'text-[#717185]'}`}>
+                {getPrivacyFieldIcon(item.key)}
+              </span>
+              <span
+                id={labelId}
+                className="text-[11px] sm:text-xs font-bold leading-tight line-clamp-2 min-w-0"
+              >
+                {item.label}
+              </span>
+            </div>
+            <Toggle
+              size="sm"
+              checked={shown}
+              onChange={() => onToggle(item.key)}
+              ariaLabelledBy={labelId}
+              stopPropagation
+            />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function UnifiedClientDashboard({
   cards,
@@ -532,23 +633,6 @@ export default function UnifiedClientDashboard({
     });
   };
 
-  const handleReviewUrlSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!selectedCard) return;
-    const formData = new FormData(e.currentTarget);
-    const targetUrl = formData.get('target_url')?.toString() || '';
-
-    startTransition(async () => {
-      const res = await updateReviewCardTargetUrlAction(selectedCard.id, targetUrl);
-      if (!res.success) {
-        setErrorMsg(res.error || 'تعذر حفظ الرابط.');
-      } else {
-        setSuccessMsg('تم حفظ رابط التقييم بنجاح.');
-        router.refresh();
-      }
-    });
-  };
-
   const allCombinedLeads = allManageableCards.flatMap((c) =>
     (c.leads || []).map((l) => ({
       ...l,
@@ -826,56 +910,74 @@ export default function UnifiedClientDashboard({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-                  {selectedCard.business_card?.slug && (
-                    <Link
-                      href={`/c/${selectedCard.business_card.slug}`}
-                      target="_blank"
-                      className="min-h-[44px] px-3.5 py-2 kuwi-cta-lime rounded-xl text-xs flex items-center justify-center gap-1.5 sm:order-4"
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:contents">
+                    <button
+                      type="button"
+                      onClick={() => copyText(cardPublicUrl, 'top_copy')}
+                      className="min-h-[44px] px-3.5 py-2 kuwi-glass-interactive rounded-xl text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer sm:order-3"
                     >
-                      <span>معاينة بطاقتي</span>
-                      <ArrowUpLeftIcon size={14} />
-                    </Link>
-                  )}
+                      {copiedKey === 'top_copy' ? <CheckIcon size={14} className="text-[#C8FF2E]" /> : <CopyIcon size={14} />}
+                      <span>{copiedKey === 'top_copy' ? 'اتنسخ الرابط' : 'نسخ الرابط'}</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => copyText(cardPublicUrl, 'top_copy')}
-                    className="min-h-[44px] px-3.5 py-2 kuwi-glass-interactive rounded-xl text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer sm:order-3"
-                  >
-                    {copiedKey === 'top_copy' ? <CheckIcon size={14} className="text-[#C8FF2E]" /> : <CopyIcon size={14} />}
-                    <span>{copiedKey === 'top_copy' ? 'اتنسخ الرابط' : 'نسخ الرابط'}</span>
-                  </button>
+                    {selectedCard.business_card?.slug && (
+                      <Link
+                        href={`/c/${selectedCard.business_card.slug}`}
+                        target="_blank"
+                        className="min-h-[44px] px-3.5 py-2 kuwi-cta-lime rounded-xl text-xs flex items-center justify-center gap-1.5 sm:order-4"
+                      >
+                        <span>معاينة بطاقتي</span>
+                        <ArrowUpLeftIcon size={14} />
+                      </Link>
+                    )}
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={handleTogglePrivacyMaster}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 border transition cursor-pointer sm:order-1 ${
-                      privacyModeActive
-                        ? 'bg-[#7C3AED] border-[#C8FF2E]/60 text-white'
-                        : 'bg-white/5 border-white/10 text-[#C8C8D6] hover:text-white'
-                    }`}
-                  >
-                    <EyeIcon size={15} className="text-[#C8FF2E] shrink-0" />
-                    <span className="truncate">{privacyModeActive ? 'الخصوصية: مفعّلة' : 'وضع الخصوصية'}</span>
-                  </button>
+                  <div className="flex items-center gap-2 sm:contents">
+                    <div
+                      onClick={handleTogglePrivacyMaster}
+                      className={`flex-1 sm:flex-initial min-w-0 min-h-[44px] ps-3 pe-1 py-1 rounded-xl text-xs font-bold inline-flex items-center justify-between gap-2 border transition-colors duration-150 cursor-pointer select-none sm:order-1 ${
+                        privacyModeActive
+                          ? 'bg-white/[0.08] border-[#A3E635]/40 text-white'
+                          : 'bg-white/5 border-white/10 text-[#C8C8D6] hover:text-white'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <EyeIcon size={15} className={`shrink-0 ${privacyModeActive ? 'text-[#A3E635]' : 'text-[#9A9AB0]'}`} />
+                        <span id="top-privacy-toggle-label" className="truncate">
+                          {privacyModeActive ? 'الخصوصية: مفعّلة' : 'وضع الخصوصية'}
+                        </span>
+                      </span>
+                      <Toggle
+                        size="sm"
+                        checked={privacyModeActive}
+                        onChange={handleTogglePrivacyMaster}
+                        ariaLabelledBy="top-privacy-toggle-label"
+                        stopPropagation
+                      />
+                    </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setQuickPrivacyOpen((v) => !v)}
-                    className="min-h-[44px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-[#C8C8D6] hover:text-white cursor-pointer sm:order-2"
-                  >
-                    تبديل سريع
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setQuickPrivacyOpen((v) => !v)}
+                      className="min-h-[44px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-[#C8C8D6] hover:text-white shrink-0 cursor-pointer sm:order-2"
+                    >
+                      تبديل سريع
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* Instant 1-Tap Presets Strip (always 1 tap away) */}
+              {/* Instant 1-Tap Presets Segmented Selector (always 1 tap away) */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2.5 border-t border-white/10">
                 <span className="text-xs text-[#9A9AB0] font-medium">
                   وضع الظهور الآن (يطبّق فوراً على البطاقة):
                 </span>
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0 sm:flex-wrap">
+                <div
+                  role="radiogroup"
+                  aria-label="وضع الظهور الآن"
+                  className="w-full sm:w-auto grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white/[0.05] border border-white/10"
+                >
                   {(
                     [
                       { id: 'work', label: 'وضع العمل (لينكدإن فقط)' },
@@ -888,11 +990,13 @@ export default function UnifiedClientDashboard({
                       <button
                         key={p.id}
                         type="button"
+                        role="radio"
+                        aria-checked={active}
                         onClick={() => handleApplyPreset(p.id)}
-                        className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer shrink-0 ${
+                        className={`min-h-[44px] px-1.5 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold leading-tight text-center transition-colors duration-150 cursor-pointer ${
                           active
-                            ? 'bg-[#C8FF2E]/15 border-[#C8FF2E] text-[#C8FF2E]'
-                            : 'bg-white/[0.04] border-white/10 text-[#C8C8D6] hover:text-white'
+                            ? 'bg-[#A3E635] text-[#0B0B0F] shadow-sm'
+                            : 'bg-transparent text-[#C8C8D6] hover:text-white'
                         }`}
                       >
                         {p.label}
@@ -903,25 +1007,14 @@ export default function UnifiedClientDashboard({
               </div>
 
               {quickPrivacyOpen && (
-                <div className="pt-2 border-t border-white/10 flex flex-wrap gap-1.5">
-                  {activePrivacyFieldItems.map((item) => {
-                    const shown = visibleFields[item.key] !== false;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => handleToggleSingleField(item.key)}
-                        className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                          shown
-                            ? 'bg-[#7C3AED]/25 border-[#7C3AED] text-white'
-                            : 'bg-white/5 border-white/10 text-[#9A9AB0] line-through'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <PrivacyFieldToggleGrid
+                  items={activePrivacyFieldItems}
+                  visibleFields={visibleFields}
+                  onToggle={handleToggleSingleField}
+                  idPrefix="quick-field-label"
+                  testId="quick-privacy-grid"
+                  className="pt-2.5 border-t border-white/10"
+                />
               )}
             </div>
           )}
@@ -1484,17 +1577,21 @@ export default function UnifiedClientDashboard({
                                 placeholder="https://g.page/r/..."
                                 className="w-full px-4 py-2.5 text-xs font-mono text-left kuwi-input"
                               />
-                              <label className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-3 cursor-pointer">
-                                <span className="text-xs text-[#C8C8D6]">
+                              <div
+                                onClick={() => setTapOpensGoogleReview((v) => !v)}
+                                className="min-h-[44px] ps-3.5 pe-1.5 py-1.5 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-3 cursor-pointer select-none"
+                              >
+                                <span id="edit-tap-google-review-label" className="text-xs text-[#C8C8D6]">
                                   توجيه لمسة الكارت (NFC/QR) مباشرة لصفحة تقييم جوجل بدل البروفايل
                                 </span>
-                                <input
-                                  type="checkbox"
+                                <Toggle
+                                  size="sm"
                                   checked={tapOpensGoogleReview}
-                                  onChange={(e) => setTapOpensGoogleReview(e.target.checked)}
-                                  className="w-5 h-5 accent-[#C8FF2E] cursor-pointer shrink-0"
+                                  onChange={setTapOpensGoogleReview}
+                                  ariaLabelledBy="edit-tap-google-review-label"
+                                  stopPropagation
                                 />
-                              </label>
+                              </div>
                             </div>
                           )}
                         </div>
@@ -1545,27 +1642,17 @@ export default function UnifiedClientDashboard({
                   </aside>
                 </div>
               ) : (
-                <div className="kuwi-glass p-6 sm:p-8 rounded-3xl flex flex-col gap-5">
-                  <h1 className="text-lg font-black text-white">تعديل رابط تقييمات جوجل</h1>
-                  <form onSubmit={handleReviewUrlSubmit} className="flex flex-col gap-4">
-                    <input
-                      type="url"
-                      name="target_url"
-                      required
-                      dir="ltr"
-                      defaultValue={selectedCard.target_url || ''}
-                      placeholder="https://g.page/r/..."
-                      className="w-full px-4 py-3 text-sm font-mono text-left kuwi-input"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isPending}
-                      className="min-h-[48px] py-2.5 px-6 kuwi-cta-lime rounded-2xl text-sm self-start cursor-pointer"
-                    >
-                      حفظ الرابط
-                    </button>
-                  </form>
-                </div>
+                <ReviewTargetManagerPanel
+                  key={selectedCard.id}
+                  cardId={selectedCard.id}
+                  cardCode={selectedCard.code}
+                  currentTargetUrl={selectedCard.target_url}
+                  currentPlaceName={selectedCard.google_place_name}
+                  currentPlaceId={selectedCard.google_place_id}
+                  targetLocked={Boolean(selectedCard.target_locked)}
+                  changeCount={selectedCard.target_change_count || 0}
+                  targetChanges={selectedCard.target_changes || []}
+                />
               )}
             </>
           )}
@@ -1583,128 +1670,111 @@ export default function UnifiedClientDashboard({
                   </p>
                 </div>
 
-                {/* 3 One-Tap Presets */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {(
-                    [
-                      {
-                        id: 'work',
-                        title: 'وضع العمل (Work)',
-                        desc: 'بيظهر لينكدإن وأرقام الشغل ويخفي إنستجرام وفيسبوك والمحافظ.',
-                      },
-                      {
-                        id: 'social',
-                        title: 'الوضع الاجتماعي',
-                        desc: 'بيظهر واتساب والسوشيال ميديا ويخفي إيميل ولينكدإن.',
-                      },
-                      {
-                        id: 'full',
-                        title: 'الوضع الكامل',
-                        desc: 'بيظهر كل الحقول والروابط المضافة على بطاقتك.',
-                      },
-                    ] as const
-                  ).map((preset) => {
-                    const active = privacyPreset === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => handleApplyPreset(preset.id)}
-                        className={`min-h-[84px] p-4 rounded-2xl border text-right flex flex-col gap-1 transition cursor-pointer ${
-                          active
-                            ? 'bg-[#7C3AED]/25 border-[#C8FF2E]'
-                            : 'bg-white/[0.04] border-white/10 hover:border-white/25'
-                        }`}
+                {/* 3 One-Tap Presets Segmented Selector */}
+                {(() => {
+                  const privacyPresets = [
+                    {
+                      id: 'work',
+                      title: 'وضع العمل (لينكدإن فقط)',
+                      desc: 'بيظهر لينكدإن وأرقام الشغل ويخفي إنستجرام وفيسبوك والمحافظ.',
+                    },
+                    {
+                      id: 'social',
+                      title: 'الوضع الاجتماعي',
+                      desc: 'بيظهر واتساب والسوشيال ميديا ويخفي إيميل ولينكدإن.',
+                    },
+                    {
+                      id: 'full',
+                      title: 'إظهار الكل',
+                      desc: 'بيظهر كل الحقول والروابط المضافة على بطاقتك.',
+                    },
+                  ] as const;
+                  const activeDesc =
+                    privacyPresets.find((p) => p.id === privacyPreset)?.desc || '';
+                  return (
+                    <div className="flex flex-col gap-2">
+                      <div
+                        role="radiogroup"
+                        aria-label="وضع الظهور السريع"
+                        className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white/[0.05] border border-white/10"
                       >
-                        <div className="text-sm font-black text-white flex items-center justify-between">
-                          <span>{preset.title}</span>
-                          {active && <CheckIcon size={16} className="text-[#C8FF2E]" />}
-                        </div>
-                        <p className="text-xs text-[#C8C8D6] leading-relaxed">{preset.desc}</p>
-                      </button>
-                    );
-                  })}
-                </div>
+                        {privacyPresets.map((preset) => {
+                          const active = privacyPreset === preset.id;
+                          return (
+                            <button
+                              key={preset.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => handleApplyPreset(preset.id)}
+                              className={`min-h-[44px] px-2 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-bold leading-tight text-center transition-colors duration-150 cursor-pointer ${
+                                active
+                                  ? 'bg-[#A3E635] text-[#0B0B0F] shadow-sm'
+                                  : 'bg-transparent text-[#C8C8D6] hover:text-white'
+                              }`}
+                            >
+                              {preset.title}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {activeDesc && (
+                        <p className="text-xs text-[#C8C8D6] leading-relaxed px-1">{activeDesc}</p>
+                      )}
+                    </div>
+                  );
+                })()}
 
-                {/* Per-field 1-tap show/hide switches */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                  {activePrivacyFieldItems.map(({ key, label }) => {
-                    const shown = visibleFields[key] !== false;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => handleToggleSingleField(key)}
-                        className={`min-h-[48px] px-3 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
-                          shown
-                            ? 'bg-[#C8FF2E]/12 border-[#C8FF2E]/45 text-white'
-                            : 'bg-white/[0.03] border-white/10 text-[#9A9AB0]'
-                        }`}
-                      >
-                        <span className="truncate min-w-0">{label}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] shrink-0 ${
-                            shown ? 'bg-[#C8FF2E] text-[#0B0B0F]' : 'bg-white/10 text-[#C8C8D6]'
-                          }`}
-                        >
-                          {shown ? 'ظاهر' : 'مخفي'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                {/* Per-field 1-tap toggle switches */}
+                <PrivacyFieldToggleGrid
+                  items={activePrivacyFieldItems}
+                  visibleFields={visibleFields}
+                  onToggle={handleToggleSingleField}
+                  idPrefix="privacy-tab-field-label"
+                  testId="privacy-tab-fields-grid"
+                />
               </div>
 
-              {/* Lost Card Mode (Prominent Tactile Toggle + Visible Inline Save Confirmation) */}
+              {/* Lost Card Mode (Shared iOS Toggle + Inline Save Confirmation) */}
               <div className="kuwi-glass p-5 sm:p-7 rounded-3xl flex flex-col gap-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-base font-black text-white">
+                <div
+                  onClick={() => {
+                    if (isPending || (selectedCard.status === 'suspended' && !isSuperAdmin)) return;
+                    handleStatusChange(cardStatus === 'lost' ? 'active' : 'lost');
+                  }}
+                  className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors duration-150 select-none ${
+                    isPending || (selectedCard.status === 'suspended' && !isSuperAdmin)
+                      ? 'opacity-50 cursor-not-allowed'
+                      : 'cursor-pointer'
+                  } ${
+                    cardStatus === 'lost'
+                      ? 'bg-amber-400/10 border-amber-400/45'
+                      : 'bg-white/[0.03] border-white/10'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <h3 id="lost-mode-toggle-label" className="text-base font-black text-white">
                       وضع البطاقة المفقودة (Lost Mode)
                     </h3>
                     <p className="text-xs text-[#C8C8D6] mt-0.5 leading-relaxed">
                       لو الكارت ضاع، فعّل الوضع ده عشان أي حد يفتح البطاقة أو يمسحها يشوف رسالة استرداد برقمك فوراً.
                     </p>
+                    <p
+                      className={`text-xs font-bold mt-1.5 ${
+                        cardStatus === 'lost' ? 'text-amber-300' : 'text-[#A3E635]'
+                      }`}
+                    >
+                      {cardStatus === 'lost' ? 'مفقودة — تنبيه الاسترداد ظاهر' : 'نشطة بشكل طبيعي'}
+                    </p>
                   </div>
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-bold border shrink-0 ${
-                      cardStatus === 'lost'
-                        ? 'bg-amber-400/15 border-amber-400/50 text-amber-300'
-                        : 'bg-[#C8FF2E]/15 border-[#C8FF2E]/40 text-[#C8FF2E]'
-                    }`}
-                  >
-                    {cardStatus === 'lost' ? 'مفقودة — تنبيه الاسترداد ظاهر' : 'نشطة بشكل طبيعي'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
+                  <Toggle
+                    dataTestId="lost-mode-switch"
+                    checked={cardStatus === 'lost'}
                     disabled={isPending || (selectedCard.status === 'suspended' && !isSuperAdmin)}
-                    onClick={() => handleStatusChange('active')}
-                    className={`min-h-[48px] px-4 py-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 ${
-                      cardStatus !== 'lost'
-                        ? 'bg-[#C8FF2E]/15 border-[#C8FF2E] text-[#C8FF2E]'
-                        : 'bg-white/[0.04] border-white/10 text-[#C8C8D6] hover:text-white'
-                    }`}
-                  >
-                    {cardStatus !== 'lost' && <CheckIcon size={15} />}
-                    <span>نشطة بشكل طبيعي</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isPending || (selectedCard.status === 'suspended' && !isSuperAdmin)}
-                    onClick={() => handleStatusChange('lost')}
-                    className={`min-h-[48px] px-4 py-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50 ${
-                      cardStatus === 'lost'
-                        ? 'bg-amber-400 text-[#0B0B0F] border-amber-300 shadow-md'
-                        : 'bg-white/[0.04] border-white/10 text-[#C8C8D6] hover:border-amber-400/40 hover:text-amber-300'
-                    }`}
-                  >
-                    {cardStatus === 'lost' && <CheckIcon size={15} />}
-                    <span>مفقودة — إظهار تنبيه الاسترداد</span>
-                  </button>
+                    onChange={(next) => handleStatusChange(next ? 'lost' : 'active')}
+                    ariaLabelledBy="lost-mode-toggle-label"
+                    stopPropagation
+                  />
                 </div>
 
                 {lostModeStatus.state !== 'idle' && lostModeStatus.text && (
@@ -1734,6 +1804,13 @@ export default function UnifiedClientDashboard({
                   </div>
                 )}
               </div>
+
+              {/* Card Broken Report (kept alongside Lost Mode) */}
+              <ReportBrokenCardModal
+                cardId={selectedCard.id}
+                cardCode={selectedCard.code}
+                existingReports={selectedCard.fault_reports || []}
+              />
 
               {/* Optional Commercial Google Review Link (Collapsed by default on personal cards) */}
               <div className="kuwi-glass p-5 sm:p-7 rounded-3xl flex flex-col gap-4">
@@ -1765,17 +1842,21 @@ export default function UnifiedClientDashboard({
                       placeholder="https://g.page/r/..."
                       className="w-full px-4 py-2.5 text-sm font-mono text-left kuwi-input"
                     />
-                    <label className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-3 cursor-pointer">
-                      <span className="text-xs font-bold text-white">
+                    <div
+                      onClick={() => setTapOpensGoogleReview((v) => !v)}
+                      className="min-h-[46px] ps-4 pe-1.5 py-1.5 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-3 cursor-pointer select-none"
+                    >
+                      <span id="privacy-tap-google-review-label" className="text-xs font-bold text-white">
                         افتح رابط تقييم جوجل فوراً عند لمسة الكارت (بدل البروفايل)
                       </span>
-                      <input
-                        type="checkbox"
+                      <Toggle
+                        size="sm"
                         checked={tapOpensGoogleReview}
-                        onChange={(e) => setTapOpensGoogleReview(e.target.checked)}
-                        className="w-5 h-5 accent-[#C8FF2E] cursor-pointer shrink-0"
+                        onChange={setTapOpensGoogleReview}
+                        ariaLabelledBy="privacy-tap-google-review-label"
+                        stopPropagation
                       />
-                    </label>
+                    </div>
                     <button
                       type="submit"
                       disabled={isPending}

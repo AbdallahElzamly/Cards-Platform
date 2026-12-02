@@ -21,8 +21,10 @@ import {
 } from '@/lib/multi-reviews';
 import CardPwaRegistrar from '@/components/cards/CardPwaRegistrar';
 import OrderCardModal from '@/components/cards/OrderCardModal';
+import OptionalLeadSaveSheet from '@/components/cards/OptionalLeadSaveSheet';
 import ProfileQrCard from '@/components/cards/ProfileQrCard';
 import KuwiBrandedLoader from '@/components/ui/KuwiBrandedLoader';
+import { Toggle } from '@/components/ui/Toggle';
 import {
   ArrowUpLeftIcon,
   CheckIcon,
@@ -205,6 +207,27 @@ const QUICK_PRIVACY_TOGGLES: Array<{ key: string; label: string }> = [
   { key: 'instapay', label: 'InstaPay' },
 ];
 
+function getQuickPrivacyIcon(key: string) {
+  switch (key) {
+    case 'phone':
+      return <PhoneIcon size={15} />;
+    case 'whatsapp':
+      return <WhatsAppIcon size={15} />;
+    case 'email':
+      return <MailIcon size={15} />;
+    case 'linkedin':
+      return <LinkedInIcon size={15} />;
+    case 'instagram':
+      return <InstagramIcon size={15} />;
+    case 'facebook':
+      return <FacebookIcon size={15} />;
+    case 'vodafone_cash':
+      return <WalletIcon size={15} />;
+    default:
+      return <CreditCardIcon size={15} />;
+  }
+}
+
 function SmartBusinessCardInner({
   card,
   cardId,
@@ -254,6 +277,7 @@ function SmartBusinessCardInner({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [saveContactSheetOpen, setSaveContactSheetOpen] = useState(false);
   const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [imageError, setImageError] = useState(false);
   const [offlineReady, setOfflineReady] = useState(false);
@@ -570,11 +594,17 @@ function SmartBusinessCardInner({
     },
   ].filter((item) => Boolean(item.url) && isFieldVisible(item.key));
 
-  const handleSaveContactClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    trackChannelEvent('save_contact');
-    if (!isOffline) return;
+  const triggerContactDownload = useCallback(() => {
+    if (!isOffline) {
+      const link = document.createElement('a');
+      link.href = `/api/vcard/${encodeURIComponent(card.slug)}`;
+      link.download = `${card.slug}.vcf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
 
-    e.preventDefault();
     const compact = buildCompactVCard({
       fullName: card.full_name,
       phone: phone1 || (isFieldVisible('whatsapp') ? card.whatsapp : null) || phone2,
@@ -592,6 +622,12 @@ function SmartBusinessCardInner({
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(blobUrl);
+  }, [isOffline, card.slug, card.full_name, card.whatsapp, card.company, card.job_title, card.email, phone1, phone2, isFieldVisible, emailVisible, profileUrl]);
+
+  const handleSaveContactClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    trackChannelEvent('save_contact');
+    setSaveContactSheetOpen(true);
   };
 
   return (
@@ -629,23 +665,31 @@ function SmartBusinessCardInner({
       {/* Owner-Only Instant Privacy Mode & Dashboard Floating Bar (Item 15) */}
       {isOwner && (
         <div className="w-full max-w-[430px] kuwi-glass-strong rounded-3xl p-3.5 flex flex-col gap-3 text-white">
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
+          <div className="flex flex-col gap-2">
+            <div
               onClick={handleTogglePrivacyMaster}
-              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+              className={`w-full min-h-[44px] ps-3.5 pe-1 py-1 rounded-xl text-xs font-bold flex items-center justify-between gap-2 border transition-colors duration-150 cursor-pointer select-none ${
                 privacyModeActive
-                  ? 'bg-[#7C3AED] text-white border border-[#C8FF2E]/60'
-                  : 'bg-white/5 text-[#C8C8D6] border border-white/10 hover:text-white'
+                  ? 'bg-white/[0.08] text-white border-[#A3E635]/40'
+                  : 'bg-white/5 text-[#C8C8D6] border-white/10 hover:text-white'
               }`}
             >
-              <EyeIcon size={15} className="text-[#C8FF2E]" />
-              <span>
-                {privacyModeActive ? 'وضع الخصوصية: مفعّل' : 'وضع الخصوصية'}
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <EyeIcon size={15} className={`shrink-0 ${privacyModeActive ? 'text-[#A3E635]' : 'text-[#9A9AB0]'}`} />
+                <span id="card-owner-privacy-label" className="truncate">
+                  {privacyModeActive ? 'وضع الخصوصية: مفعّل' : 'وضع الخصوصية'}
+                </span>
               </span>
-            </button>
+              <Toggle
+                size="sm"
+                checked={privacyModeActive}
+                onChange={handleTogglePrivacyMaster}
+                ariaLabelledBy="card-owner-privacy-label"
+                stopPropagation
+              />
+            </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setPrivacyDrawerOpen((v) => !v)}
@@ -655,15 +699,19 @@ function SmartBusinessCardInner({
               </button>
               <Link
                 href="/dashboard"
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#C8FF2E] text-[#0B0B0F] text-xs font-bold inline-flex items-center gap-1"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#C8FF2E] text-[#0B0B0F] text-xs font-bold inline-flex items-center justify-center gap-1"
               >
                 <span>لوحة التحكم</span>
               </Link>
             </div>
           </div>
 
-          {/* Instant 1-Tap Presets */}
-          <div className="grid grid-cols-3 gap-1.5">
+          {/* Instant 1-Tap Presets Segmented Selector */}
+          <div
+            role="radiogroup"
+            aria-label="وضع الظهور السريع"
+            className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white/[0.05] border border-white/10"
+          >
             {(
               [
                 { id: 'work', label: 'وضع العمل' },
@@ -676,11 +724,13 @@ function SmartBusinessCardInner({
                 <button
                   key={preset.id}
                   type="button"
+                  role="radio"
+                  aria-checked={active}
                   onClick={() => handlePresetSwitch(preset.id)}
-                  className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                  className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-bold transition-colors duration-150 cursor-pointer ${
                     active
-                      ? 'bg-[#7C3AED]/30 border-[#C8FF2E] text-[#C8FF2E]'
-                      : 'bg-white/[0.04] border-white/10 text-[#C8C8D6] hover:text-white'
+                      ? 'bg-[#A3E635] text-[#0B0B0F] shadow-sm'
+                      : 'bg-transparent text-[#C8C8D6] hover:text-white'
                   }`}
                 >
                   {preset.label}
@@ -690,22 +740,42 @@ function SmartBusinessCardInner({
           </div>
 
           {privacyDrawerOpen && (
-            <div className="pt-2 border-t border-white/10 flex flex-wrap gap-1.5">
+            <div
+              data-testid="card-owner-privacy-grid"
+              className="pt-2.5 border-t border-white/10 grid grid-cols-2 gap-2"
+            >
               {QUICK_PRIVACY_TOGGLES.map((t) => {
                 const shown = visibleFields[t.key] !== false;
+                const labelId = `card-owner-field-${t.key}`;
                 return (
-                  <button
+                  <div
                     key={t.key}
-                    type="button"
                     onClick={() => handleToggleSingleField(t.key)}
-                    className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                    className={`min-h-[48px] ps-2.5 pe-1 py-1.5 rounded-2xl border flex items-center justify-between gap-1.5 transition-colors duration-150 cursor-pointer select-none ${
                       shown
-                        ? 'bg-[#C8FF2E]/15 border-[#C8FF2E]/45 text-[#C8FF2E]'
-                        : 'bg-white/5 border-white/10 text-[#9A9AB0] line-through'
+                        ? 'bg-white/[0.06] border-[#A3E635]/35 text-white'
+                        : 'bg-white/[0.02] border-white/10 text-[#9A9AB0]'
                     }`}
                   >
-                    {t.label}
-                  </button>
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                      <span className={`shrink-0 ${shown ? 'text-[#A3E635]' : 'text-[#717185]'}`}>
+                        {getQuickPrivacyIcon(t.key)}
+                      </span>
+                      <span
+                        id={labelId}
+                        className="text-[11px] font-bold leading-tight line-clamp-2 min-w-0"
+                      >
+                        {t.label}
+                      </span>
+                    </div>
+                    <Toggle
+                      size="sm"
+                      checked={shown}
+                      onChange={() => handleToggleSingleField(t.key)}
+                      ariaLabelledBy={labelId}
+                      stopPropagation
+                    />
+                  </div>
                 );
               })}
             </div>
@@ -1289,6 +1359,15 @@ function SmartBusinessCardInner({
           </footer>
         )}
       </main>
+
+      <OptionalLeadSaveSheet
+        open={saveContactSheetOpen}
+        onClose={() => setSaveContactSheetOpen(false)}
+        onDownloadContact={triggerContactDownload}
+        businessCardId={card.id}
+        ownerName={card.full_name}
+        leadSource={leadSource}
+      />
 
       {isFreeProfile && (
         <OrderCardModal
