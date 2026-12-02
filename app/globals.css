@@ -217,6 +217,18 @@ h1, h2, h3, h4 {
   box-shadow: 0 0 0 3px rgba(200, 255, 46, 0.16);
 }
 
+.kuwi-input option,
+select.kuwi-input option,
+select option {
+  background-color: #13131A;
+  color: #FFFFFF;
+}
+
+.kuwi-admin-surface {
+  background-color: #13131A;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
 /* ==========================================================================
    HARDWARE-ACCELERATED CSS3 KEYFRAMES (GPU-ONLY: TRANSFORM & OPACITY)
    ========================================================================== */

@@ -102,6 +102,9 @@ export interface Card {
   status: CardStatus;
   target_url: string | null;
   batch_name: string | null;
+  is_free_profile?: boolean | null;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
   created_at: string;
 }
 
