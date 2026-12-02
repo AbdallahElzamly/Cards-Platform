@@ -58,17 +58,17 @@ export default async function CompanyPortalPage({ params }: PageProps) {
 
   if (!isAuthorized) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center p-4 font-sans" dir="rtl">
-        <div className="max-w-md w-full bg-white rounded-3xl p-8 text-center border border-neutral-200">
-          <h1 className="text-xl font-semibold text-neutral-950 mb-2">بوابة خاصة بإدارة الشركة</h1>
-          <p className="text-sm text-neutral-600 mb-6 leading-relaxed">
-            يرجى تسجيل الدخول بالبريد الرسمي المعتمد لمسؤول شركة ({company.name}) للوصول إلى هذه البوابة.
+      <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+        <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center">
+          <h1 className="text-xl font-black text-white mb-2">بوابة خاصة بإدارة الشركة</h1>
+          <p className="text-sm text-[#C8C8D6] mb-6 leading-relaxed">
+            سجل الدخول بالإيميل الرسمي المعتمد لمسؤول شركة ({company.name}) للوصول إلى البوابة.
           </p>
           <Link
             href="/dashboard"
-            className="inline-flex min-h-[44px] items-center justify-center px-6 py-2.5 bg-[#181818] text-white font-semibold rounded-xl text-sm"
+            className="inline-flex min-h-[46px] items-center justify-center px-6 py-2.5 kuwi-cta-lime rounded-xl text-sm"
           >
-            العودة للوحة بطاقتي الشخصية
+            الرجوع للوحة بطاقتي الشخصية
           </Link>
         </div>
       </div>

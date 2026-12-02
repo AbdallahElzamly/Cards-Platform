@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { getServerSupabaseEnv } from '@/lib/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { sanitizeSafeRelativePath } from '@/lib/url-safety';
 import MerchantLoginForm from '@/components/auth/MerchantLoginForm';
 
 export const dynamic = 'force-dynamic';
@@ -11,8 +12,7 @@ interface LoginPageProps {
 
 export default async function MerchantLoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
-  const rawRedirect = params.redirect || '/dashboard';
-  const safeRedirect = rawRedirect.startsWith('/') ? rawRedirect : '/dashboard';
+  const safeRedirect = sanitizeSafeRelativePath(params.redirect, '/dashboard');
   const env = getServerSupabaseEnv();
 
   let authenticatedUser = null;
@@ -39,7 +39,7 @@ export default async function MerchantLoginPage({ searchParams }: LoginPageProps
       redirectTo={safeRedirect}
       isServerConfigured={env.isAuthConfigured}
       missingVars={env.missingVars}
-      callbackError={params.error === 'callback'}
+      callbackError={params.error === 'callback' || params.error === 'oauth'}
       initialMode={initialMode}
     />
   );

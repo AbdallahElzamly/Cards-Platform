@@ -19,9 +19,14 @@ Every architectural decision, UX/UI change, landing page, copywriting block, sec
 - **Committee 1 (Alpha) & Committee 2 (Beta):** Compete independently to propose the strongest architecture, UX, copy, and offer.
 - **Committee 3 (Gamma — Review & Synthesis):** Audits Alpha & Beta, merges the best elements, resolves inconsistencies, and enforces design & copy standards.
 - **Committee 4 (Delta — Red-Team Audit):** Hunts ruthlessly for shortcuts, blank screens, hidden API loopholes, server abuse vectors, leaked internal controls (e.g., hiding NFC link programming from restaurant clients), or incomplete steps.
-- **Committee 5 (Epsilon — Final Judge):** Issues the binding verdict, requires 100% build/lint/test verification (`0` errors), and signs off before delivery.
+- **Committee 5 (Epsilon — Final Judge):** Issues the binding verdict, requires 100% build/lint/test verification (`0` errors), and signs off **followed by immediate production deployment** (`git push` + `npm run cf:deploy` + live URL verification) before reporting completion.
 
 ## Founder Commercial & Copywriting Non-Negotiables
 1. **Hardware Scope (Zero Acrylic Stands):** KUWI sells **smart NFC + QR cards ONLY** (`كروت KUWI الذكية`). NEVER advertise or promise acrylic stands (`ستاند` / `ستاندات` / `ستاند كاونتر`) until the founder explicitly launches them.
 2. **Never Discount — Pure Hormozi Value Stacking:** NEVER use percentage/crossed-out discounts (`خصم`, `وفر %`, `بدلاً من ...`). Hold crisp anchor prices and multiply perceived value using high-margin, zero/near-zero-COGS bonuses (Done-For-You setup, staff scripts, Google Policy cheat sheet, Arabic reply templates, GBP quick audit, lifetime link updates, 365-day guarantee).
 3. **100% Egyptian Colloquial VoC Pain-First Copy:** Headlines and body copy MUST use authentic Egyptian colloquial Arabic (`العامية المصرية`) grounded in real market research pain points (Joanna Wiebe / Copyhackers + Alex Cattoni + StoryBrand) — never stiff Modern Standard Arabic fluff.
+4. **Immediate Production Deployment After Every Task (Mandatory Auto-Deploy):** Immediately after any completed task passes `npx eslint app components lib types`, `npx tsc --noEmit`, and `npm run build` with `0` errors (plus task-specific checks), the experts MUST automatically:
+   1. Stage, inspect `git diff --cached --name-only`, commit, and push clean tracked changes to `origin/main` (strictly excluding `.env*`, proprietary font binaries in `/public/fonts/`, `/Tmanyah Abdallah/`, and OS metadata files).
+   2. Run `npm run cf:deploy` (`opennextjs-cloudflare build && opennextjs-cloudflare deploy`) to publish directly to Cloudflare Workers (`cards-platform`).
+   3. Run a live HTTP smoke check against `https://cards-platform.abdallahelzamly2030.workers.dev` (and the affected route) before reporting completion.
+   - Never wait for the founder to ask to deploy, unless the founder explicitly specifies `"local only"` / `"do not deploy"`.

@@ -24,32 +24,32 @@ export default async function MerchantDashboardView({
     redirect(`/auth/login?redirect=${encodeURIComponent(target)}`);
   }
 
-  if (!result.success && result.reason === 'NO_LOYALTY_PROGRAM') {
+  if (
+    !result.success &&
+    (result.reason === 'NO_LOYALTY_PROGRAM' || result.reason === 'FORBIDDEN_ROLE')
+  ) {
     redirect('/dashboard');
   }
 
   if (!result.success || !result.data) {
     return (
-      <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4" dir="rtl">
-        <div className="max-w-xl w-full bg-white rounded-3xl shadow-xl border border-slate-200 p-7 sm:p-8">
-          <div className="w-14 h-14 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center text-2xl mb-4">
-            🛠️
-          </div>
-          <h1 className="text-xl font-black text-slate-900 mb-2">
-            خطوة تهيئة أخيرة مطلوبة لتشغيل قاعدة البيانات
+      <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+        <div className="max-w-xl w-full kuwi-glass rounded-3xl p-7 sm:p-8">
+          <h1 className="text-xl font-black text-white mb-2">
+            خطوة تهيئة مطلوبة لقاعدة البيانات
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed mb-4">
+          <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed mb-4">
             {result.error}
           </p>
 
           {result.reason === 'DB_PERMISSION_DENIED' && (
             <div className="mb-5">
-              <p className="text-xs font-extrabold text-slate-800 mb-2">
-                انسخ هذا الكود وشغّله مرة واحدة داخل Supabase Dashboard → SQL Editor → Run:
+              <p className="text-xs font-bold text-[#C8FF2E] mb-2">
+                انسخ الكود ده وشغّله مرة واحدة داخل Supabase SQL Editor:
               </p>
               <pre
                 dir="ltr"
-                className="bg-slate-950 text-emerald-300 p-4 rounded-2xl text-[11px] font-mono overflow-x-auto leading-relaxed text-left"
+                className="bg-black/70 border border-white/10 text-[#C8FF2E] p-4 rounded-2xl text-[11px] font-mono overflow-x-auto leading-relaxed text-left"
               >
                 {SQL_QUICK_FIX}
               </pre>
@@ -59,14 +59,14 @@ export default async function MerchantDashboardView({
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/dashboard/loyalty"
-              className="px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-xl text-xs transition"
+              className="min-h-[44px] px-5 py-2.5 kuwi-cta-lime rounded-xl text-xs inline-flex items-center"
             >
-              إعادة المحاولة بعد التفعيل 🔄
+              إعادة المحاولة
             </Link>
             <form action={merchantSignOutAction}>
               <button
                 type="submit"
-                className="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition cursor-pointer"
+                className="min-h-[44px] px-4 py-2.5 kuwi-glass-interactive text-[#C8C8D6] font-bold rounded-xl text-xs cursor-pointer"
               >
                 تسجيل الخروج
               </button>
@@ -77,5 +77,5 @@ export default async function MerchantDashboardView({
     );
   }
 
-  return <MerchantLoyaltyDashboard initialData={result.data} />;
+  return <MerchantLoyaltyDashboard key={result.data.program.id} initialData={result.data} />;
 }

@@ -18,20 +18,17 @@ interface PageProps {
 
 function ServiceUnavailableFallback({ slug }: { slug: string }) {
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4" dir="rtl">
-      <div className="max-w-md w-full bg-white rounded-3xl shadow-lg border border-slate-200/80 p-8 text-center">
-        <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-3xl">
-          📡
-        </div>
-        <h1 className="text-xl font-black text-slate-900 mb-2">
+    <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+      <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center">
+        <h1 className="text-xl font-black text-white mb-2">
           المطعم غير متاح حالياً أو الاتصال ضعيف
         </h1>
-        <p className="text-xs text-slate-500 leading-relaxed mb-6">
-          يرجى التأكد من اتصالك بالإنترنت أو إبلاغ الكاشير لتفعيل برنامج الولاء ثم المحاولة مرة أخرى.
+        <p className="text-xs text-[#C8C8D6] leading-relaxed mb-6">
+          اتأكد من اتصال الإنترنت أو بلغ الكاشير يفعّل برنامج الولاء وجرب تاني.
         </p>
         <Link
           href={`/l/${encodeURIComponent(slug)}`}
-          className="inline-block w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-700 text-white font-extrabold rounded-2xl transition shadow-sm text-sm"
+          className="inline-flex min-h-[48px] items-center justify-center w-full py-3 px-4 kuwi-cta-lime rounded-2xl text-sm"
         >
           إعادة المحاولة
         </Link>
@@ -98,7 +95,7 @@ export default async function LoyaltyCustomerPage({ params, searchParams }: Page
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-100 text-slate-500 text-sm font-bold">
+        <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center text-[#C8C8D6] text-sm font-bold">
           جاري فتح كارت الولاء...
         </div>
       }

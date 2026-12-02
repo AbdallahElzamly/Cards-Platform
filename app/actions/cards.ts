@@ -1,30 +1,39 @@
 'use server';
 
-import { headers } from 'next/headers';
+import crypto from 'crypto';
 import { revalidatePath } from 'next/cache';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getSupabaseAdmin } from '@/lib/supabase-admin';
 import { getServerSupabaseEnv } from '@/lib/env';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
+import { consumeRateLimit } from '@/lib/rate-limit';
+import { validateSafeExternalUrl } from '@/lib/url-safety';
 import { CardSocialLinks, CardSurfaceTheme, parseSocialLinks } from '@/types/smart-cards';
 
-async function getSiteOrigin(): Promise<string> {
-  const hdrs = await headers();
-  const forwardedHost = hdrs.get('x-forwarded-host') || hdrs.get('host');
-  const forwardedProto = hdrs.get('x-forwarded-proto') || 'https';
-  if (forwardedHost) {
-    const cleanHost = forwardedHost.split(',')[0].trim();
-    const proto = cleanHost.includes('localhost') || cleanHost.startsWith('127.') ? 'http' : forwardedProto.split(',')[0].trim();
-    return `${proto}://${cleanHost}`;
+function normalizeUrl(
+  raw: string | null | undefined,
+  platform?: 'linkedin' | 'instagram' | 'facebook' | 'tiktok' | 'telegram' | 'x' | 'youtube'
+): string | undefined {
+  const val = (raw || '').trim();
+  if (!val) return undefined;
+  if (/^https?:\/\//i.test(val)) {
+    const check = validateSafeExternalUrl(val);
+    return check.ok ? check.url : undefined;
   }
-  return (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
-}
 
-function normalizeUrl(raw: string | null | undefined): string | undefined {
-  const trimmed = (raw || '').trim();
-  if (!trimmed) return undefined;
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
+  const cleanHandle = val.replace(/^@+/, '');
+  if (!val.includes('.') && !val.includes('/')) {
+    if (platform === 'instagram') return `https://www.instagram.com/${cleanHandle}`;
+    if (platform === 'tiktok') return `https://www.tiktok.com/@${cleanHandle}`;
+    if (platform === 'telegram') return `https://t.me/${cleanHandle}`;
+    if (platform === 'facebook') return `https://www.facebook.com/${cleanHandle}`;
+    if (platform === 'linkedin') return `https://www.linkedin.com/in/${cleanHandle}`;
+    if (platform === 'x') return `https://x.com/${cleanHandle}`;
+    if (platform === 'youtube') return `https://www.youtube.com/@${cleanHandle}`;
+  }
+
+  const check = validateSafeExternalUrl(val);
+  return check.ok ? check.url : undefined;
 }
 
 function buildCleanSlug(name: string, fallbackCode: string): string {
@@ -43,139 +52,136 @@ function buildCleanSlug(name: string, fallbackCode: string): string {
   return `card-${fallbackCode.toLowerCase()}-${suffix}`;
 }
 
-export async function activateCardAction(
-  formData: FormData
-): Promise<{
-  success: boolean;
-  error?: string;
-  slug?: string;
-  requiresEmailConfirmation?: boolean;
-  message?: string;
-}> {
+export async function activateAccountForCardAction(payload: {
+  code: string;
+  authMode: 'signup' | 'signin';
+  email: string;
+  password: string;
+  displayName?: string;
+}): Promise<{ success: boolean; error?: string; email?: string }> {
   try {
     const env = getServerSupabaseEnv();
     if (!env.isAdminConfigured || !env.isAuthConfigured) {
-      return {
-        success: false,
-        error: `إعدادات النظام غير مكتملة (${env.missingVars.join(', ')}). يرجى إضافتها في إعدادات السيرفر (Environment Variables).`,
-      };
+      return { success: false, error: 'إعدادات النظام غير مكتملة على السيرفر.' };
     }
 
-    const rawCode = formData.get('code')?.toString() || '';
-    const code = rawCode.trim().toUpperCase();
-    const productType = formData.get('product_type')?.toString() === 'review' ? 'review' : 'business';
-    const targetUrl = normalizeUrl(formData.get('target_url')?.toString()) || null;
+    const cleanEmail = (payload.email || '').trim().toLowerCase();
+    const password = payload.password || '';
+    const code = (payload.code || '').trim().toUpperCase();
 
     if (!code) {
       return { success: false, error: 'كود الكارت غير صالح.' };
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { success: false, error: 'اكتب بريد إلكتروني صحيح.' };
+    }
+    if (password.length < 6) {
+      return { success: false, error: 'كلمة السر لازم تكون 6 خانات على الأقل.' };
+    }
+
+    const emailKey = crypto.createHash('sha256').update(cleanEmail).digest('hex').slice(0, 24);
+    const rate = await consumeRateLimit({
+      scope: payload.authMode === 'signup' ? 'auth_signup_ip' : 'auth_signin_ip',
+      targetId: emailKey,
+      maxRequests: 8,
+      windowSeconds: 900,
+    });
+    if (!rate.allowed) {
+      return { success: false, error: 'محاولات كتيرة في وقت قصير — استنى 15 دقيقة وجرب تاني.' };
     }
 
     const supabaseAdmin = getSupabaseAdmin();
     const supabase = await createSupabaseServerClient();
 
-    // 1. Check current authenticated user OR perform verified signup/signin
-    let {
+    if (payload.authMode === 'signup') {
+      const { data: created, error: createErr } = await supabaseAdmin.auth.admin.createUser({
+        email: cleanEmail,
+        password,
+        email_confirm: true,
+        user_metadata: {
+          full_name: payload.displayName?.trim() || 'صاحب الكارت',
+          account_kind: 'individual',
+        },
+      });
+
+      if (createErr || !created.user) {
+        const msg = (createErr?.message || '').toLowerCase();
+        if (msg.includes('already') || msg.includes('registered') || msg.includes('exists')) {
+          return {
+            success: false,
+            error: 'الإيميل ده متسجل قبل كده — اختار «عندي حساب» وسجّل دخول.',
+          };
+        }
+        return { success: false, error: 'تعذر فتح الحساب، جرب إيميل تاني أو سجل دخول.' };
+      }
+    }
+
+    const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
+    });
+
+    if (signInErr || !signInData.user) {
+      return { success: false, error: 'الإيميل أو كلمة السر غلط.' };
+    }
+
+    return { success: true, email: signInData.user.email || cleanEmail };
+  } catch (err) {
+    console.error('activateAccountForCardAction error:', err);
+    return { success: false, error: 'تعذر التحقق من الحساب، جرب تاني.' };
+  }
+}
+
+export interface ActivationStepPayload {
+  code: string;
+  productType?: 'business' | 'review';
+  targetUrl?: string;
+  fullName?: string;
+  jobTitle?: string;
+  company?: string;
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
+  website?: string;
+  linkedin?: string;
+  instagram?: string;
+  facebook?: string;
+  tiktok?: string;
+  telegram?: string;
+  x?: string;
+  youtube?: string;
+  surfaceTheme?: CardSurfaceTheme;
+}
+
+export async function saveActivationStepAction(
+  payload: ActivationStepPayload
+): Promise<{
+  success: boolean;
+  error?: string;
+  slug?: string;
+  cardId?: string;
+}> {
+  try {
+    const env = getServerSupabaseEnv();
+    if (!env.isAdminConfigured || !env.isAuthConfigured) {
+      return { success: false, error: 'إعدادات النظام غير مكتملة على السيرفر.' };
+    }
+
+    const code = (payload.code || '').trim().toUpperCase();
+    if (!code) {
+      return { success: false, error: 'كود الكارت غير صالح.' };
+    }
+
+    const supabase = await createSupabaseServerClient();
+    const {
       data: { user },
     } = await supabase.auth.getUser();
 
     if (!user) {
-      const accountEmail = (formData.get('account_email')?.toString() || '').trim().toLowerCase();
-      const accountPassword = formData.get('account_password')?.toString() || '';
-      const authMode = formData.get('auth_mode')?.toString() === 'signin' ? 'signin' : 'signup';
-      const displayName = (formData.get('full_name')?.toString() || '').trim();
-
-      if (!accountEmail || !accountPassword) {
-        return {
-          success: false,
-          error: 'أدخل بريدك الإلكتروني وكلمة مرور (6 خانات على الأقل) لحفظ ملكية الكارت في حسابك.',
-        };
-      }
-
-      if (accountPassword.length < 6) {
-        return {
-          success: false,
-          error: 'كلمة المرور يجب أن تتكون من 6 أحرف أو أرقام على الأقل.',
-        };
-      }
-
-      if (authMode === 'signup') {
-        const siteOrigin = await getSiteOrigin();
-        const { data: signUpData, error: signUpErr } = await supabase.auth.signUp({
-          email: accountEmail,
-          password: accountPassword,
-          options: {
-            emailRedirectTo: `${siteOrigin}/auth/callback?next=${encodeURIComponent('/activate/' + code)}`,
-            data: {
-              full_name: displayName || 'صاحب الكارت',
-              account_kind: 'individual',
-            },
-          },
-        });
-
-        if (signUpErr) {
-          const msg = signUpErr.message.toLowerCase();
-          if (msg.includes('already') || msg.includes('registered')) {
-            return {
-              success: false,
-              error: 'هذا البريد مسجل مسبقاً. اختر «لدي حساب» وسجّل الدخول بكلمة مرورك.',
-            };
-          }
-          return {
-            success: false,
-            error: `تعذر إنشاء الحساب: ${signUpErr.message}`,
-          };
-        }
-
-        if (
-          signUpData.user &&
-          Array.isArray(signUpData.user.identities) &&
-          signUpData.user.identities.length === 0
-        ) {
-          return {
-            success: false,
-            error: 'هذا البريد مسجل مسبقاً. اختر «لدي حساب» وسجّل الدخول بكلمة مرورك.',
-          };
-        }
-
-        // Enforce email verification before binding hardware card ownership
-        if (signUpData.user && !signUpData.session) {
-          return {
-            success: false,
-            requiresEmailConfirmation: true,
-            message:
-              'بعتنالك رابط تأكيد على بريدك الإلكتروني — افتح الإيميل واضغط على الرابط، وهيرجعك تلقائياً لصفحة تفعيل الكارت بحسابك.',
-          };
-        }
-
-        user = signUpData.user;
-      } else {
-        const { data: signInData, error: signInErr } = await supabase.auth.signInWithPassword({
-          email: accountEmail,
-          password: accountPassword,
-        });
-
-        if (signInErr || !signInData.user) {
-          const msg = signInErr?.message?.toLowerCase() || '';
-          return {
-            success: false,
-            error: msg.includes('email not confirmed')
-              ? 'حسابك محتاج تأكيد الإيميل الأول — افتح بريدك الإلكتروني واضغط على رابط التفعيل وبعدها فعّل الكارت.'
-              : 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
-          };
-        }
-
-        user = signInData.user;
-      }
+      return { success: false, error: 'سجّل الدخول الأول عشان تحفظ بيانات بطاقتك.' };
     }
 
-    if (!user) {
-      return {
-        success: false,
-        error: 'تعذر التحقق من الحساب. يرجى المحاولة مرة أخرى.',
-      };
-    }
-
-    // 2. Fetch card + any pre-provisioned business_card
+    const supabaseAdmin = getSupabaseAdmin();
     const { data: card, error: cardErr } = await supabaseAdmin
       .from('cards')
       .select('*')
@@ -189,7 +195,7 @@ export async function activateCardAction(
     if (card.status === 'suspended' || card.status === 'lost') {
       return {
         success: false,
-        error: 'هذا الكارت موقوف أو مبلغ عن فقدانه ولا يمكن إعادة تفعيله إلا عبر مالكه أو الإدارة.',
+        error: 'هذا الكارت موقوف أو مبلغ عن فقدانه ولا يمكن تفعيله حالياً.',
       };
     }
 
@@ -223,7 +229,6 @@ export async function activateCardAction(
     const existingSocials = parseSocialLinks(existingBc?.social_links);
     const isAdminProvisioned = Boolean(existingSocials.admin_provisioned);
 
-    // Block takeover ONLY if card already belongs to another real end-user (not unclaimed / not admin-provisioned)
     if (
       card.status === 'active' &&
       card.owner_id &&
@@ -233,62 +238,89 @@ export async function activateCardAction(
     ) {
       return {
         success: false,
-        error: 'هذا الكارت مفعل ومرتبط بحساب عميل آخر بالفعل. سجل الدخول بحساب مالك الكارت لتعديله.',
+        error: 'هذا الكارت مفعل ومرتبط بحساب عميل آخر بالفعل.',
       };
     }
 
-    // 3. Bind card ownership and active status
+    const productType = payload.productType === 'review' ? 'review' : card.product === 'review' && !payload.productType ? 'review' : 'business';
+    let safeTargetUrl = card.target_url;
+    if (productType === 'review' && payload.targetUrl !== undefined) {
+      const urlCheck = validateSafeExternalUrl(payload.targetUrl);
+      if (!urlCheck.ok) {
+        return { success: false, error: urlCheck.error };
+      }
+      safeTargetUrl = urlCheck.url;
+    }
+
     const { error: updateErr } = await supabaseAdmin
       .from('cards')
       .update({
         owner_id: user.id,
         status: 'active',
         product: productType,
-        target_url: productType === 'review' ? targetUrl : card.target_url,
+        target_url: productType === 'review' ? safeTargetUrl : card.target_url,
       })
       .eq('id', card.id);
 
     if (updateErr) {
-      return {
-        success: false,
-        error: `فشل ربط الكارت بالحساب: ${updateErr.message}`,
-      };
+      return { success: false, error: `تعذر ربط الكارت: ${updateErr.message}` };
     }
 
-    // 4. Upsert rich business_cards profile when product === 'business'
     let slug = existingBc?.slug || '';
+
     if (productType === 'business') {
       const fullName =
-        formData.get('full_name')?.toString()?.trim() ||
-        existingBc?.full_name ||
+        (payload.fullName !== undefined ? payload.fullName.trim() : existingBc?.full_name) ||
+        user.user_metadata?.full_name ||
         'صاحب الكارت';
-      const jobTitle = formData.get('job_title')?.toString()?.trim() ?? existingBc?.job_title ?? null;
-      const company = formData.get('company')?.toString()?.trim() ?? existingBc?.company ?? null;
-      const bio = formData.get('bio')?.toString()?.trim() ?? existingBc?.bio ?? null;
-      const phone = formData.get('phone')?.toString()?.trim() ?? existingBc?.phone ?? null;
-      const phone2 = formData.get('phone2')?.toString()?.trim() ?? existingSocials.phone2 ?? '';
+      const jobTitle =
+        payload.jobTitle !== undefined ? payload.jobTitle.trim() || null : existingBc?.job_title ?? null;
+      const company =
+        payload.company !== undefined ? payload.company.trim() || null : existingBc?.company ?? null;
+      const phone =
+        payload.phone !== undefined ? payload.phone.trim() || null : existingBc?.phone ?? null;
       const whatsapp =
-        formData.get('whatsapp')?.toString()?.trim() ||
-        existingBc?.whatsapp ||
-        phone ||
-        null;
-      const email = formData.get('email')?.toString()?.trim() ?? existingBc?.email ?? null;
-      const website = normalizeUrl(formData.get('website')?.toString()) ?? existingBc?.website ?? null;
-      const avatarUrl = formData.get('avatar_url')?.toString()?.trim() || existingBc?.avatar_url || null;
+        payload.whatsapp !== undefined
+          ? payload.whatsapp.trim() || null
+          : existingBc?.whatsapp ?? phone ?? null;
+      const email =
+        payload.email !== undefined
+          ? payload.email.trim() || null
+          : existingBc?.email ?? user.email ?? null;
+      const website =
+        payload.website !== undefined
+          ? normalizeUrl(payload.website) || null
+          : existingBc?.website ?? null;
 
       const updatedSocials: CardSocialLinks = {
         ...existingSocials,
-        phone2: phone2 || undefined,
-        linkedin: normalizeUrl(formData.get('linkedin')?.toString()) ?? existingSocials.linkedin,
-        facebook: normalizeUrl(formData.get('facebook')?.toString()) ?? existingSocials.facebook,
-        instagram: normalizeUrl(formData.get('instagram')?.toString()) ?? existingSocials.instagram,
-        tiktok: normalizeUrl(formData.get('tiktok')?.toString()) ?? existingSocials.tiktok,
-        telegram: normalizeUrl(formData.get('telegram')?.toString()) ?? existingSocials.telegram,
-        surface_theme:
-          (formData.get('surface_theme')?.toString() as CardSurfaceTheme | undefined) ||
-          existingSocials.surface_theme ||
-          'obsidian',
-        admin_provisioned: false, // Now claimed by actual owner
+        linkedin:
+          payload.linkedin !== undefined
+            ? normalizeUrl(payload.linkedin, 'linkedin')
+            : existingSocials.linkedin,
+        instagram:
+          payload.instagram !== undefined
+            ? normalizeUrl(payload.instagram, 'instagram')
+            : existingSocials.instagram,
+        facebook:
+          payload.facebook !== undefined
+            ? normalizeUrl(payload.facebook, 'facebook')
+            : existingSocials.facebook,
+        tiktok:
+          payload.tiktok !== undefined
+            ? normalizeUrl(payload.tiktok, 'tiktok')
+            : existingSocials.tiktok,
+        telegram:
+          payload.telegram !== undefined
+            ? normalizeUrl(payload.telegram, 'telegram')
+            : existingSocials.telegram,
+        x: payload.x !== undefined ? normalizeUrl(payload.x, 'x') : existingSocials.x,
+        youtube:
+          payload.youtube !== undefined
+            ? normalizeUrl(payload.youtube, 'youtube')
+            : existingSocials.youtube,
+        surface_theme: payload.surfaceTheme || existingSocials.surface_theme || 'obsidian',
+        admin_provisioned: false,
       };
 
       if (existingBc?.id) {
@@ -297,24 +329,19 @@ export async function activateCardAction(
           .from('business_cards')
           .update({
             full_name: fullName,
-            job_title: jobTitle || null,
-            company: company || null,
-            bio: bio || null,
-            phone: phone || null,
-            whatsapp: whatsapp || null,
-            email: email || null,
-            website: website || null,
-            avatar_url: avatarUrl,
+            job_title: jobTitle,
+            company,
+            phone,
+            whatsapp,
+            email,
+            website,
             social_links: updatedSocials,
             is_active: true,
           })
           .eq('id', existingBc.id);
 
         if (bcUpdateErr) {
-          return {
-            success: false,
-            error: `فشل تحديث بيانات البطاقة: ${bcUpdateErr.message}`,
-          };
+          return { success: false, error: 'تعذر تحديث بيانات البطاقة.' };
         }
       } else {
         slug = buildCleanSlug(fullName, code);
@@ -322,24 +349,19 @@ export async function activateCardAction(
           card_id: card.id,
           slug,
           full_name: fullName,
-          job_title: jobTitle || null,
-          company: company || null,
-          bio: bio || null,
-          phone: phone || null,
-          whatsapp: whatsapp || null,
-          email: email || null,
-          website: website || null,
-          avatar_url: avatarUrl,
-          theme_color: '#181818',
+          job_title: jobTitle,
+          company,
+          phone,
+          whatsapp,
+          email,
+          website,
+          theme_color: '#0B0B0F',
           social_links: updatedSocials,
           is_active: true,
         });
 
         if (bcInsertErr) {
-          return {
-            success: false,
-            error: `فشل إنشاء صفحة الكارت: ${bcInsertErr.message}`,
-          };
+          return { success: false, error: 'تعذر إنشاء صفحة الكارت.' };
         }
       }
     }
@@ -348,10 +370,80 @@ export async function activateCardAction(
     revalidatePath(`/activate/${code}`);
     if (slug) revalidatePath(`/c/${slug}`);
 
-    return { success: true, slug };
+    return { success: true, slug, cardId: card.id };
+  } catch (err: unknown) {
+    console.error('saveActivationStepAction error:', err);
+    return { success: false, error: 'حصلت مشكلة مؤقتة أثناء الحفظ، جرب تاني.' };
+  }
+}
+
+export async function activateCardAction(
+  formData: FormData
+): Promise<{
+  success: boolean;
+  error?: string;
+  slug?: string;
+  message?: string;
+}> {
+  try {
+    const env = getServerSupabaseEnv();
+    if (!env.isAdminConfigured || !env.isAuthConfigured) {
+      return {
+        success: false,
+        error: `إعدادات النظام غير مكتملة (${env.missingVars.join(', ')}).`,
+      };
+    }
+
+    const rawCode = formData.get('code')?.toString() || '';
+    const code = rawCode.trim().toUpperCase();
+    const productType = formData.get('product_type')?.toString() === 'review' ? 'review' : 'business';
+    const rawTarget = formData.get('target_url')?.toString() || '';
+
+    const supabase = await createSupabaseServerClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      const accountEmail = (formData.get('account_email')?.toString() || '').trim().toLowerCase();
+      const accountPassword = formData.get('account_password')?.toString() || '';
+      const authMode = formData.get('auth_mode')?.toString() === 'signin' ? 'signin' : 'signup';
+      const displayName = (formData.get('full_name')?.toString() || '').trim();
+
+      const authRes = await activateAccountForCardAction({
+        code,
+        authMode,
+        email: accountEmail,
+        password: accountPassword,
+        displayName,
+      });
+
+      if (!authRes.success) {
+        return { success: false, error: authRes.error };
+      }
+    }
+
+    return await saveActivationStepAction({
+      code,
+      productType,
+      targetUrl: rawTarget || undefined,
+      fullName: formData.get('full_name')?.toString(),
+      jobTitle: formData.get('job_title')?.toString(),
+      company: formData.get('company')?.toString(),
+      phone: formData.get('phone')?.toString(),
+      whatsapp: formData.get('whatsapp')?.toString(),
+      email: formData.get('email')?.toString(),
+      website: formData.get('website')?.toString(),
+      linkedin: formData.get('linkedin')?.toString(),
+      instagram: formData.get('instagram')?.toString(),
+      facebook: formData.get('facebook')?.toString(),
+      tiktok: formData.get('tiktok')?.toString(),
+      telegram: formData.get('telegram')?.toString(),
+      surfaceTheme: (formData.get('surface_theme')?.toString() as CardSurfaceTheme) || undefined,
+    });
   } catch (err: unknown) {
     console.error('activateCardAction error:', err);
-    const message = err instanceof Error ? err.message : 'حدث خطأ غير متوقع أثناء تفعيل الكارت';
+    const message = err instanceof Error ? err.message : 'حصل خطأ غير متوقع أثناء تفعيل الكارت';
     return { success: false, error: message };
   }
 }

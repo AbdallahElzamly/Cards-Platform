@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { CloseIcon, GiftIcon, LockIcon } from '@/components/ui/Icons';
 
 interface PinBottomSheetProps {
   open: boolean;
@@ -121,20 +122,16 @@ function PinBoxesGroup({
           onChange={(e) => handleDigitChange(idx, e.target.value)}
           onKeyDown={(e) => handleKeyDown(idx, e)}
           aria-label={`الرقم ${idx + 1}`}
-          className="w-15 h-16 bg-slate-50 border-2 border-slate-200 focus:border-blue-600 focus:bg-white rounded-2xl text-center font-mono text-2xl font-black text-slate-900 shadow-inner focus:outline-none focus:ring-4 focus:ring-blue-600/15 transition"
+          className="w-15 h-16 bg-white/5 border-2 border-white/15 focus:border-[#C8FF2E] focus:bg-[#1B1B26] rounded-2xl text-center font-mono text-2xl font-black text-white focus:outline-none focus:ring-4 focus:ring-[#C8FF2E]/20 transition"
         />
       ))}
     </div>
   );
 }
 
-/**
- * Screen S03 — Cashier PIN Verification Bottom Sheet
- */
 export default function PinBottomSheet({
   open,
   mode,
-  primaryColor,
   isSubmitting,
   errorMsg,
   shakeKey,
@@ -145,51 +142,48 @@ export default function PinBottomSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-end sm:items-center justify-center p-0 sm:p-4"
       dir="rtl"
       onClick={() => !isSubmitting && onClose()}
     >
       <div
-        className="w-full max-w-[430px] bg-white rounded-t-[2rem] sm:rounded-[2rem] p-6 pb-8 shadow-2xl border border-slate-100 animate-loyalty-pop"
+        className="w-full max-w-[430px] kuwi-glass-strong rounded-t-[2rem] sm:rounded-[2rem] p-6 pb-8 shadow-2xl text-white animate-loyalty-pop"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
-          <div className="w-8" />
-          <div className="w-12 h-1.5 bg-slate-200 rounded-full" />
+          <div className="w-10" />
+          <div className="w-12 h-1.5 bg-white/20 rounded-full" />
           <button
             type="button"
             disabled={isSubmitting}
             onClick={onClose}
             aria-label="إغلاق"
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center text-sm font-bold transition cursor-pointer"
+            className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/15 text-white flex items-center justify-center transition cursor-pointer"
           >
-            ✕
+            <CloseIcon size={16} />
           </button>
         </div>
 
         <div className="text-center mb-6">
-          <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-3 text-2xl text-white shadow-md"
-            style={{ backgroundColor: mode === 'redeem' ? '#d97706' : primaryColor }}
-          >
-            {mode === 'redeem' ? '🎁' : '🏷️'}
+          <div className="w-14 h-14 rounded-2xl bg-[#7C3AED]/25 border border-[#C8FF2E]/45 text-[#C8FF2E] flex items-center justify-center mx-auto mb-3 shadow-md">
+            {mode === 'redeem' ? <GiftIcon size={24} /> : <LockIcon size={24} />}
           </div>
-          <h3 className="text-lg font-black text-slate-900 mb-1">
+          <h3 className="text-lg font-black text-white mb-1">
             {mode === 'redeem'
-              ? 'كود الكاشير لتسليم الوجبة المجانية'
+              ? 'كود الكاشير لتسليم الهدية المجانية'
               : 'أدخل كود الكاشير اليومي (4 أرقام)'}
           </h3>
-          <p className="text-xs text-slate-500 leading-relaxed">
+          <p className="text-xs text-[#C8C8D6] leading-relaxed">
             {mode === 'redeem'
-              ? 'اطلب من الكاشير إدخال كود اليوم لتأكيد صرف الهدية فوراً'
-              : 'اسأل الكاشير أو شوف الكود المطبوع على الكاونتر'}
+              ? 'اطلب من الكاشير كود النهاردة لتأكيد تسليم وجبتك المجانية.'
+              : 'اسأل الكاشير عن كود النهاردة — الختم بيتسجل بالكود فقط.'}
           </p>
         </div>
 
         {errorMsg && (
           <div
             key={`err-${shakeKey}`}
-            className="p-3.5 mb-5 bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl text-xs font-bold text-center animate-loyalty-shake"
+            className="p-3.5 mb-5 bg-rose-500/15 border border-rose-500/40 text-rose-200 rounded-2xl text-xs font-bold text-center animate-loyalty-shake"
           >
             {errorMsg}
           </div>
@@ -205,13 +199,13 @@ export default function PinBottomSheet({
 
         <div className="min-h-[48px] flex items-center justify-center">
           {isSubmitting ? (
-            <div className="inline-flex items-center gap-2.5 text-sm font-extrabold text-blue-700 bg-blue-50 px-5 py-3 rounded-2xl w-full justify-center">
-              <span className="w-4 h-4 border-2 border-blue-700/30 border-t-blue-700 rounded-full animate-spin" />
-              <span>جاري التحقق وتسجيل العملية...</span>
+            <div className="inline-flex items-center gap-2.5 text-sm font-bold text-[#C8FF2E] bg-[#C8FF2E]/10 border border-[#C8FF2E]/35 px-5 py-3 rounded-2xl w-full justify-center">
+              <span className="w-4 h-4 border-2 border-[#C8FF2E]/30 border-t-[#C8FF2E] rounded-full animate-spin" />
+              <span>جاري التحقق وتسجيل الختم...</span>
             </div>
           ) : (
-            <p className="text-[11px] text-slate-400 font-semibold text-center">
-              يتم التأكيد تلقائياً بمجرد كتابة الرقم الرابع ⚡
+            <p className="text-xs text-[#9A9AB0] font-medium text-center">
+              بيتأكد أوتوماتيك بمجرد كتابة الرقم الرابع
             </p>
           )}
         </div>

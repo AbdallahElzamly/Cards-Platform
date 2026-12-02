@@ -79,11 +79,11 @@ export default function TaglineReveal({ lines }: TaglineRevealProps) {
     <section
       ref={sectionRef}
       aria-label="الرسالة الأساسية"
-      className="py-20 sm:py-28 px-4 sm:px-6 border-t border-b border-white/10 bg-[#000000]"
+      className="py-16 sm:py-24 px-4 sm:px-6 border-t border-b border-white/10 bg-[#0B0B0F]"
     >
-      <div className="max-w-[680px] mx-auto text-center">
+      <div className="max-w-[720px] mx-auto text-center">
         <p
-          className="text-2xl sm:text-4xl font-semibold leading-snug tracking-tight"
+          className="text-2xl sm:text-4xl font-black leading-snug tracking-tight"
           style={{ textWrap: 'balance' }}
         >
           {allWords.map((item, idx) => {
@@ -92,7 +92,7 @@ export default function TaglineReveal({ lines }: TaglineRevealProps) {
               <React.Fragment key={idx}>
                 <span
                   className={`inline-block transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:opacity-100 ${
-                    active ? 'text-white opacity-100' : 'text-white opacity-25'
+                    active ? 'text-white opacity-100' : 'text-[#C8C8D6] opacity-35'
                   }`}
                 >
                   {item.word}

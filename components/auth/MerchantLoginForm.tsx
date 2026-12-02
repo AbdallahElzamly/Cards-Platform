@@ -4,10 +4,13 @@ import React, { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
+  AuthErrorCode,
   merchantSignInAction,
   merchantSignUpAction,
-  resendConfirmationEmailAction,
 } from '@/app/actions/auth';
+import { createSupabaseBrowserClient } from '@/lib/supabase/client';
+import { getKuwiOrderHref } from '@/lib/brand-config';
+import { BuildingIcon, GoogleIcon, WhatsAppIcon } from '@/components/ui/Icons';
 
 interface MerchantLoginFormProps {
   redirectTo: string;
@@ -28,102 +31,185 @@ export default function MerchantLoginForm({
   const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(
-    callbackError ? 'تعذر التحقق من الرابط، يرجى تسجيل الدخول ببريدك وكلمة المرور.' : null
+    callbackError ? 'تعذر إكمال الدخول بحساب Google، جرب تاني أو استخدم الإيميل وكلمة السر.' : null
   );
+  const [errorCode, setErrorCode] = useState<AuthErrorCode | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [needsEmailConfirm, setNeedsEmailConfirm] = useState(false);
+  const [oauthPending, setOauthPending] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  const b2bWhatsAppHref = getKuwiOrderHref(
+    'أهلاً فريق KUWI، عايز أفعّل إيميل معتمد لحساب شركة أو مطعم على منصة KUWI.',
+    'تفعيل إيميل معتمد لشركة أو مطعم'
+  );
+
+  const handleGoogleSignIn = async () => {
+    setErrorMsg(null);
+    setErrorCode(null);
+    setSuccessMsg(null);
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) {
+      setErrorMsg('إعدادات المصادقة مش متوفرة حالياً، جرب بعد شوية.');
+      return;
+    }
+
+    setOauthPending(true);
+    try {
+      const origin = window.location.origin;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
+        },
+      });
+      if (error) {
+        setErrorMsg('تعذر فتح تسجيل الدخول بـ Google، تأكد من تفعيل Google OAuth أو استخدم الإيميل.');
+        setOauthPending(false);
+      }
+    } catch {
+      setErrorMsg('حصلت مشكلة في الاتصال بـ Google، جرب تاني.');
+      setOauthPending(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setErrorCode(null);
     setSuccessMsg(null);
-    setNeedsEmailConfirm(false);
 
     startTransition(async () => {
       const res =
         mode === 'signup'
-          ? await merchantSignUpAction(email, password, displayName)
+          ? await merchantSignUpAction(email, password)
           : await merchantSignInAction(email, password);
 
       if (!res.success) {
-        setErrorMsg(res.error || 'تعذر تسجيل الدخول، يرجى المحاولة مرة أخرى.');
-        if (res.requiresEmailConfirmation || res.error?.includes('تأكيد الإيميل')) {
-          setNeedsEmailConfirm(true);
-        }
+        setErrorCode(res.errorCode || 'GENERIC');
+        setErrorMsg(res.error || 'تعذر تسجيل الدخول، جرب تاني.');
         return;
       }
 
       setSuccessMsg(res.message || 'تم تسجيل الدخول بنجاح.');
-
-      if (res.requiresEmailConfirmation) {
-        setNeedsEmailConfirm(true);
-        setMode('signin');
-        return;
-      }
-
       router.replace(redirectTo);
       router.refresh();
     });
   };
 
-  const handleResendConfirmation = () => {
-    setErrorMsg(null);
-    startTransition(async () => {
-      const res = await resendConfirmationEmailAction(email);
-      if (!res.success) {
-        setErrorMsg(res.error || 'تعذر إعادة إرسال رابط التأكيد.');
-      } else {
-        setSuccessMsg(res.message || 'تم إرسال رابط التأكيد بنجاح.');
-      }
-    });
-  };
-
   return (
-    <div className="min-h-screen bg-[#FAFAFA] flex flex-col items-center justify-center p-4 sm:p-6 font-sans" dir="rtl">
-      <div className="w-full max-w-[430px] bg-white rounded-3xl border border-neutral-200 p-6 sm:p-8 shadow-sm">
+    <div
+      className="min-h-screen kuwi-ambient-bg flex flex-col items-center justify-center p-4 sm:p-6 font-sans text-white"
+      dir="rtl"
+    >
+      <div className="w-full max-w-[440px] kuwi-glass rounded-3xl p-5 sm:p-8 flex flex-col gap-5">
         {/* Brand Header */}
-        <div className="flex items-center justify-between mb-6">
-          <Link href="/" className="inline-flex items-center gap-2.5 group">
-            <span className="w-9 h-9 rounded-xl bg-[#181818] text-white font-bold text-sm flex items-center justify-center transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-105">
+        <div className="flex items-center justify-between">
+          <Link href="/" className="inline-flex items-center gap-2.5 group min-h-[44px]">
+            <span className="w-9 h-9 rounded-xl bg-[#C8FF2E] text-[#0B0B0F] font-black text-sm flex items-center justify-center transition group-hover:scale-105">
               K
             </span>
-            <span className="text-base font-bold text-neutral-900 tracking-tight">KUWI</span>
+            <span className="text-base font-black text-white tracking-tight">KUWI</span>
           </Link>
           <Link
             href="/"
-            className="text-xs font-medium text-neutral-500 hover:text-neutral-900 transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="min-h-[44px] inline-flex items-center text-xs font-medium text-[#C8C8D6] hover:text-[#C8FF2E] transition"
           >
             الرئيسية ←
           </Link>
         </div>
 
-        <div className="mb-6">
-          <h1 className="text-2xl font-semibold text-neutral-950 mb-1.5" style={{ textWrap: 'balance' }}>
-            {mode === 'signup' ? 'إنشاء حساب كرتك الذكي' : 'تسجيل الدخول إلى حسابك'}
+        <div>
+          <h1 className="text-xl sm:text-2xl font-black text-white mb-1.5" style={{ textWrap: 'balance' }}>
+            {mode === 'signup' ? 'افتح حساب كارتك الذكي في دقيقة' : 'أهلاً بيك في حسابك على KUWI'}
           </h1>
-          <p className="text-sm text-neutral-500 leading-relaxed" style={{ textWrap: 'pretty' }}>
+          <p className="text-sm text-[#C8C8D6] leading-relaxed" style={{ textWrap: 'pretty' }}>
             {mode === 'signup'
-              ? 'أنشئ حسابك الشخصي في ثوانٍ وسنسألك خطوة بخطوة لتجهيز بطاقتك الرقمية فوراً'
-              : 'ادخل لتعديل بطاقتك الشخصية وتفقد من تواصل معك'}
+              ? 'ابدأ بحساب Google أو الإيميل وجهّز صفحتك ومواعيدك وأرقامك فوراً قبل ما الكارت يوصلك.'
+              : 'ادخل عشان تعدّل أرقامك، تتابع الزيارات، وتتحكم في اللي يظهر على بطاقتك بضغطة زر.'}
           </p>
         </div>
 
-        {/* Mode Switcher Tabs */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-neutral-100 rounded-2xl border border-neutral-200/70 mb-5">
+        {!isServerConfigured && (
+          <div className="p-4 bg-amber-500/15 border border-amber-500/35 text-amber-200 rounded-2xl text-xs leading-relaxed">
+            <div className="font-bold mb-1">تنبيه إعدادات البيئة على السيرفر</div>
+            <p>
+              متغيرات الاتصال الناقصة:{' '}
+              <code className="font-mono bg-black/40 px-1.5 py-0.5 rounded" dir="ltr">
+                {missingVars.join(', ')}
+              </code>
+            </p>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="p-3.5 bg-rose-500/15 border border-rose-500/40 text-rose-200 rounded-2xl text-xs font-medium text-center leading-relaxed animate-loyalty-shake flex flex-col items-center gap-2">
+            <span>{errorMsg}</span>
+            {errorCode === 'EMAIL_EXISTS' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signin');
+                  setErrorMsg(null);
+                  setErrorCode(null);
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#C8FF2E] text-[#0B0B0F] font-bold text-xs cursor-pointer hover:brightness-105 transition"
+              >
+                سجل دخول من هنا
+              </button>
+            )}
+            {errorCode === 'GOOGLE_ONLY_ACCOUNT' && (
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={oauthPending}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-white text-[#0B0B0F] font-bold text-xs inline-flex items-center gap-2 cursor-pointer hover:bg-neutral-100 transition"
+              >
+                <GoogleIcon size={16} />
+                <span>المتابعة بحساب Google</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {successMsg && (
+          <div className="p-3.5 bg-[#C8FF2E]/15 border border-[#C8FF2E]/40 text-[#C8FF2E] rounded-2xl text-xs font-bold text-center leading-relaxed">
+            {successMsg}
+          </div>
+        )}
+
+        {/* Primary Option: Google OAuth */}
+        <button
+          type="button"
+          onClick={handleGoogleSignIn}
+          disabled={oauthPending || isPending || !isServerConfigured}
+          className="w-full min-h-[52px] px-5 py-3 bg-white hover:bg-neutral-100 active:scale-[0.98] disabled:opacity-60 text-[#0B0B0F] font-bold text-sm rounded-2xl flex items-center justify-center gap-3 shadow-lg transition cursor-pointer"
+        >
+          <GoogleIcon size={20} />
+          <span>{oauthPending ? 'جاري التحويل إلى Google...' : 'المتابعة بحساب Google'}</span>
+        </button>
+
+        {/* Divider */}
+        <div className="flex items-center gap-3">
+          <div className="flex-1 h-px bg-white/10" />
+          <span className="text-xs text-[#9A9AB0] font-medium">أو بالإيميل وكلمة السر</span>
+          <div className="flex-1 h-px bg-white/10" />
+        </div>
+
+        {/* Secondary Mode Switcher Tabs */}
+        <div className="grid grid-cols-2 gap-1.5 p-1 bg-white/5 rounded-2xl border border-white/10">
           <button
             type="button"
             onClick={() => {
               setMode('signin');
               setErrorMsg(null);
+              setErrorCode(null);
               setSuccessMsg(null);
             }}
-            className={`min-h-[44px] py-2 text-sm font-semibold rounded-xl transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+            className={`min-h-[44px] py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
               mode === 'signin'
-                ? 'bg-white text-neutral-950 shadow-xs border border-neutral-200/80'
-                : 'text-neutral-500 hover:text-neutral-900'
+                ? 'bg-[#7C3AED] text-white shadow-sm'
+                : 'text-[#C8C8D6] hover:text-white'
             }`}
           >
             تسجيل الدخول
@@ -133,73 +219,22 @@ export default function MerchantLoginForm({
             onClick={() => {
               setMode('signup');
               setErrorMsg(null);
+              setErrorCode(null);
               setSuccessMsg(null);
             }}
-            className={`min-h-[44px] py-2 text-sm font-semibold rounded-xl transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer ${
+            className={`min-h-[44px] py-2 text-xs font-bold rounded-xl transition cursor-pointer ${
               mode === 'signup'
-                ? 'bg-white text-neutral-950 shadow-xs border border-neutral-200/80'
-                : 'text-neutral-500 hover:text-neutral-900'
+                ? 'bg-[#7C3AED] text-white shadow-sm'
+                : 'text-[#C8C8D6] hover:text-white'
             }`}
           >
-            حساب شخصي جديد
+            حساب جديد
           </button>
         </div>
 
-        {!isServerConfigured && (
-          <div className="p-4 mb-5 bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl text-xs leading-relaxed">
-            <div className="font-semibold mb-1">تنبيه إعدادات البيئة على السيرفر</div>
-            <p>
-              متغيرات الاتصال التالية غير مضبوطة:{' '}
-              <code className="font-mono bg-amber-100 px-1.5 py-0.5 rounded" dir="ltr">
-                {missingVars.join(', ')}
-              </code>
-            </p>
-          </div>
-        )}
-
-        {errorMsg && (
-          <div className="p-3.5 mb-4 bg-red-50 border border-red-200 text-red-900 rounded-2xl text-xs font-medium text-center leading-relaxed animate-loyalty-shake">
-            {errorMsg}
-          </div>
-        )}
-
-        {successMsg && (
-          <div className="p-3.5 mb-4 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl text-xs font-medium text-center leading-relaxed">
-            {successMsg}
-          </div>
-        )}
-
-        {(needsEmailConfirm || errorMsg?.includes('تأكيد الإيميل')) && email.trim() && (
-          <button
-            type="button"
-            disabled={isPending}
-            onClick={handleResendConfirmation}
-            className="w-full mb-4 min-h-[42px] py-2 px-3 bg-neutral-100 hover:bg-neutral-200 text-neutral-900 text-xs font-semibold rounded-xl transition cursor-pointer"
-          >
-            إعادة إرسال رابط التأكيد لبريدي
-          </button>
-        )}
-
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          {mode === 'signup' && (
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
-                الاسم الكامل
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={80}
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="مثال: م. أحمد وسيم"
-                className="w-full min-h-[48px] px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-950 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-900/15 focus:border-neutral-900 transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-              />
-            </div>
-          )}
-
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
           <div>
-            <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
+            <label className="block text-xs font-medium text-[#C8C8D6] mb-1.5">
               البريد الإلكتروني
             </label>
             <input
@@ -210,14 +245,24 @@ export default function MerchantLoginForm({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full min-h-[48px] px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-950 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-neutral-900/15 focus:border-neutral-900 transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] text-left"
+              className="w-full px-4 py-3 text-base sm:text-sm font-mono text-left kuwi-input"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-neutral-700 mb-1.5">
-              كلمة المرور
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="block text-xs font-medium text-[#C8C8D6]">
+                كلمة المرور
+              </label>
+              {mode === 'signin' && (
+                <Link
+                  href={`/auth/reset-password${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`}
+                  className="min-h-[44px] inline-flex items-center text-xs font-bold text-[#C8FF2E] hover:underline py-1"
+                >
+                  نسيت كلمة السر؟
+                </Link>
+              )}
+            </div>
             <input
               type="password"
               required
@@ -227,28 +272,51 @@ export default function MerchantLoginForm({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="6 خانات على الأقل"
-              className="w-full min-h-[48px] px-4 py-3 bg-neutral-50 border border-neutral-200 rounded-xl text-neutral-950 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-neutral-900/15 focus:border-neutral-900 transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] text-left"
+              className="w-full px-4 py-3 text-base sm:text-sm font-mono text-left kuwi-input"
             />
           </div>
 
           <button
             type="submit"
-            disabled={isPending}
-            className="w-full min-h-[48px] py-3 px-4 bg-[#181818] hover:bg-neutral-800 active:scale-[0.98] disabled:opacity-60 text-white font-semibold rounded-xl transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] text-sm mt-1 flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-neutral-900 focus:ring-offset-2"
+            disabled={isPending || oauthPending}
+            className="w-full min-h-[50px] py-3 px-4 kuwi-cta-lime rounded-2xl text-sm mt-1 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
           >
             {isPending ? (
-              <span>جاري التحقق من الحساب...</span>
+              <span>جاري التحقق...</span>
             ) : mode === 'signup' ? (
-              <span>البدء وتجهيز بطاقتي الشخصية</span>
+              <span>افتح حسابي وابدأ بطاقتي</span>
             ) : (
-              <span>الدخول إلى لوحة التحكم</span>
+              <span>دخول لحسابي</span>
             )}
           </button>
         </form>
 
-        <p className="mt-5 pt-4 border-t border-neutral-100 text-center text-xs text-neutral-400 leading-relaxed">
-          لحسابات الشركات والمطاعم المتعاقدة: سجّل الدخول بالبريد المعتمد من الإدارة.
-        </p>
+        {/* B2B Companies & Restaurants Approved-Email Notice + WhatsApp CTA */}
+        <div className="p-4 rounded-2xl bg-[#7C3AED]/15 border border-[#7C3AED]/35 flex flex-col gap-3">
+          <div className="flex items-start gap-2.5">
+            <span className="w-8 h-8 rounded-xl bg-[#7C3AED]/30 border border-[#7C3AED]/50 text-[#C8FF2E] flex items-center justify-center shrink-0">
+              <BuildingIcon size={16} />
+            </span>
+            <div>
+              <div className="text-xs font-black text-white mb-0.5">
+                حسابات الشركات والمطاعم
+              </div>
+              <p className="text-xs text-[#C8C8D6] leading-relaxed">
+                حسابات الشركات والمطاعم بتحتاج إيميل معتمد من فريق KUWI عشان نربطلك أسطول الكروت أو نظام الولاء بأمان. لو لسه ما فعّلتش إيميلك، كلّمنا واتساب وهنجهزهولك فوراً.
+              </p>
+            </div>
+          </div>
+
+          <a
+            href={b2bWhatsAppHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#13131A]/90 hover:bg-[#1B1B26] border border-[#C8FF2E]/35 text-[#C8FF2E] text-xs font-bold flex items-center justify-center gap-2 transition active:scale-[0.98]"
+          >
+            <WhatsAppIcon size={16} />
+            <span>تواصل معنا على واتساب لتفعيل حساب الشركة أو المطعم</span>
+          </a>
+        </div>
       </div>
     </div>
   );

@@ -1,24 +1,32 @@
 import type { Metadata, Viewport } from 'next';
-import { Cairo } from 'next/font/google';
+import SiteFooter from '@/components/ui/SiteFooter';
 import './globals.css';
 
-const cairo = Cairo({
-  subsets: ['arabic', 'latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-cairo',
-  display: 'swap',
-});
-
 export const metadata: Metadata = {
-  title: 'KUWI | منصة كروت الأعمال الذكية وأسطول الشركات ونظام الولاء',
+  metadataBase: new URL('https://kuwi.eg'),
+  title: 'KUWI | كروت NFC + QR الذكية لتقييمات جوجل وبطاقات الأعمال في مصر',
   description:
-    'شارك هويتك الرقمية بلمسة NFC واحدة، وأدر كروت موظفي شركتك والعملاء المحتملين، أو شغّل نظام ولاء مطعمك بدون تطبيقات.',
+    'كارت KUWI الذكي بيفتح صفحة تقييم جوجل لمكانك أو يحفظ رقمك بلمسة NFC أو مسحة QR — بدون تطبيقات، بدون اشتراك سنوي، ومصمم للكافيهات والمطاعم والعيادات والأفراد.',
+  openGraph: {
+    type: 'website',
+    locale: 'ar_EG',
+    siteName: 'KUWI',
+    title: 'KUWI | كروت NFC + QR الذكية في مصر',
+    description:
+      'افتح صفحة تقييم جوجل لمكانك أو شارك رقمك في 3 ثواني بلمسة NFC أو مسحة QR — دفعة واحدة بدون اشتراك سنوي وبضمان 365 يوم.',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'KUWI | كروت NFC + QR الذكية في مصر',
+    description:
+      'كروت ذكية تشتغل بلمسة NFC أو مسحة QR للأفراد والكافيهات والمطاعم والعيادات في مصر.',
+  },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#000000',
+  themeColor: '#0B0B0F',
 };
 
 export default function RootLayout({
@@ -27,9 +35,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ar" dir="rtl" className={`${cairo.variable} h-full antialiased`}>
-      <body className="font-sans min-h-full flex flex-col bg-[#FAFAFA] text-neutral-950 selection:bg-neutral-900 selection:text-white">
-        {children}
+    <html lang="ar" dir="rtl" className="h-full antialiased dark">
+      <body className="font-sans min-h-full flex flex-col bg-[#0B0B0F] text-white selection:bg-[#C8FF2E] selection:text-[#0B0B0F] overflow-x-hidden">
+        <div className="flex-1 flex flex-col">{children}</div>
+        <SiteFooter />
       </body>
     </html>
   );

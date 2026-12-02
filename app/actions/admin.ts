@@ -1,19 +1,149 @@
 'use server';
 
-import { revalidatePath } from 'next/cache';
+import crypto from 'crypto';
+import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
+import { isGoogleReviewCard } from '@/lib/card-type';
+import { generateRandomPin, hashDailyPin } from '@/lib/loyalty-crypto';
+import { encodeRewardTermsAndMenu } from '@/lib/loyalty-menu';
+import { computeFreeProfileConversionMetrics } from '@/lib/free-profile';
+import {
+  AdminCommandCenterAnalytics,
+  AnalyticsRangeDays,
+  buildEmptyAnalytics,
+  normalizeAnalyticsPayload,
+  parseAnalyticsRangeDays,
+} from '@/lib/admin-analytics';
+import {
+  AdminCardsQueryState,
+  DEFAULT_ADMIN_CARDS_QUERY,
+  filterAndSortAdminCards,
+  paginateItems,
+} from '@/lib/admin-cards-query';
+import { validateSafeExternalUrl } from '@/lib/url-safety';
 import {
   BusinessCard,
   Card,
+  CardOrderRequest,
+  CardOrderStatus,
   CardProduct,
   CardSocialLinks,
   CardStatus,
   CardSurfaceTheme,
   CardWithDetails,
   Company,
+  parseSocialLinks,
 } from '@/types/smart-cards';
+
+export interface AdminLoyaltyProgramSummary {
+  id: string;
+  owner_id: string;
+  owner_email: string | null;
+  slug: string;
+  business_name: string;
+  primary_color: string;
+  stamps_required: number;
+  min_bill_egp: number;
+  reward_title: string;
+  reward_terms: string;
+  cooldown_hours: number;
+  daily_pin_display: string;
+  pin_rotated_at: string;
+  is_active: boolean;
+  created_at: string;
+  members_count: number;
+  visits_count: number;
+  today_visits_count: number;
+  redeemed_vouchers_count: number;
+  active_vouchers_count: number;
+  linked_cards_count: number;
+}
+
+export interface AdminPlatformStats {
+  totalLoyaltyPrograms: number;
+  activeLoyaltyPrograms: number;
+  totalLoyaltyMembers: number;
+  totalLoyaltyVisits: number;
+  todayLoyaltyVisits: number;
+  totalLoyaltyRedemptions: number;
+  totalCompanies: number;
+  totalFleetCards: number;
+  totalIndividualCards: number;
+  totalReviewCards: number;
+  totalLoyaltyCards: number;
+  totalCards: number;
+  totalScans: number;
+  totalLeads: number;
+  freeProfilesCreated: number;
+  cardOrderRequests: number;
+  convertedFreeProfiles: number;
+  freeToCardConversionRate: number;
+  cardOrdersTableReady: boolean;
+}
+
+export type AdminCardOrderRequestSummary = CardOrderRequest;
+
+export interface AdminCardSummary extends CardWithDetails {
+  owner_email?: string | null;
+  leads_count?: number;
+}
+
+export interface AdminAuditLogEntry {
+  id: string;
+  actor_id: string;
+  actor_email: string;
+  action: string;
+  target_type: string;
+  target_ids: string[];
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AdminSchemaReadiness {
+  softDelete: boolean;
+  auditLog: boolean;
+  analyticsRpc: boolean;
+}
+
+export interface AdminCardsPageResult {
+  items: AdminCardSummary[];
+  totalCount: number;
+  activeTotalCount: number;
+  trashedTotalCount: number;
+  page: number;
+  pageSize: 25 | 50 | 100;
+  totalPages: number;
+  batches: string[];
+}
+
+const ANALYTICS_CACHE_TAG = 'admin-command-center-analytics';
+const ANALYTICS_CACHE_TTL_MS = 60_000;
+const analyticsMemCache = new Map<
+  AnalyticsRangeDays,
+  { data: AdminCommandCenterAnalytics; rpcReady: boolean; expiresAt: number }
+>();
+
+function invalidateAdminAnalyticsCache(): void {
+  analyticsMemCache.clear();
+  try {
+    revalidateTag(ANALYTICS_CACHE_TAG, { expire: 0 });
+  } catch {
+    // Safe no-op outside Next request lifecycle
+  }
+}
+
+function revalidateAdminDashboardRoutes(): void {
+  invalidateAdminAnalyticsCache();
+  try {
+    revalidateAdminDashboardRoutes();
+  } catch {
+    // Safe no-op outside Next request lifecycle
+  }
+}
+
+const RESERVED_LOYALTY_SLUGS = new Set(['admin', 'api', 'auth', 'dashboard', 'login']);
 
 function normalizeUrl(raw: string | null | undefined): string | undefined {
   const val = (raw || '').trim();
@@ -24,6 +154,17 @@ function normalizeUrl(raw: string | null | undefined): string | undefined {
 
 function getErrMsg(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
+}
+
+function sanitizeKebabSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40);
 }
 
 async function getAdminUser() {
@@ -38,6 +179,59 @@ async function getAdminUser() {
   } catch (err) {
     console.error('getAdminUser error:', err);
     return null;
+  }
+}
+
+export type UserLookupResult =
+  | { status: 'found'; user: { id: string; email?: string } }
+  | { status: 'not_found' }
+  | { status: 'lookup_error'; code?: string };
+
+export async function findAuthUserByEmail(email: string): Promise<UserLookupResult> {
+  const normalized = email?.trim()?.toLowerCase() || '';
+  if (!normalized) return { status: 'not_found' };
+
+  let page = 1;
+  const perPage = 1000;
+  const maxPages = 10; // Bounded iteration up to 10,000 users
+
+  try {
+    while (page <= maxPages) {
+      const { data, error } = await supabaseAdmin.auth.admin.listUsers({
+        page,
+        perPage,
+      });
+
+      if (error) {
+        console.error(`[AuthLookup] API error: status=${error.status || 'unknown'}`);
+        return { status: 'lookup_error', code: String(error.status || 'API_ERROR') };
+      }
+
+      if (!data || !Array.isArray(data.users)) {
+        console.error(`[AuthLookup] Malformed response data on page ${page}`);
+        return { status: 'lookup_error', code: 'MALFORMED_RESPONSE' };
+      }
+
+      const found = data.users.find((u) => u.email?.trim()?.toLowerCase() === normalized);
+      if (found) {
+        return { status: 'found', user: { id: found.id, email: found.email } };
+      }
+
+      if (data.users.length < perPage) {
+        return { status: 'not_found' };
+      }
+
+      page++;
+    }
+
+    console.error(`[AuthLookup] Page limit exhaustion reached (${maxPages} pages)`);
+    return { status: 'lookup_error', code: 'PAGE_LIMIT_EXHAUSTION' };
+  } catch (err: unknown) {
+    console.error(
+      `[AuthLookup] Thrown exception during lookup:`,
+      err instanceof Error ? err.message : 'unknown'
+    );
+    return { status: 'lookup_error', code: 'THROWN_EXCEPTION' };
   }
 }
 
@@ -115,6 +309,21 @@ export async function provisionIndividualClientCardAction(formData: FormData): P
       slug = `${slug}-${Math.floor(100 + Math.random() * 900)}`;
     }
 
+    const rawProduct = (formData.get('product')?.toString() || 'business').trim();
+    const resolvedProduct: CardProduct = rawProduct === 'review' ? 'review' : 'business';
+    const rawGoogleReviewUrl = (formData.get('google_review_url')?.toString() || '').trim();
+    let safeGoogleReviewUrl: string | undefined;
+    if (isGoogleReviewCard(resolvedProduct) && rawGoogleReviewUrl) {
+      const normalized = normalizeUrl(rawGoogleReviewUrl);
+      if (normalized) {
+        const reviewCheck = validateSafeExternalUrl(normalized);
+        if (!reviewCheck.ok) {
+          return { success: false, error: `رابط تقييم جوجل غير صالح: ${reviewCheck.error}` };
+        }
+        safeGoogleReviewUrl = reviewCheck.url;
+      }
+    }
+
     const socialLinks: CardSocialLinks = {
       phone2,
       linkedin: normalizeUrl(formData.get('linkedin')?.toString()),
@@ -124,6 +333,9 @@ export async function provisionIndividualClientCardAction(formData: FormData): P
       telegram: normalizeUrl(formData.get('telegram')?.toString()),
       location_url: normalizeUrl(formData.get('location_url')?.toString()),
       surface_theme: surfaceTheme,
+      google_review_url: isGoogleReviewCard(resolvedProduct) ? safeGoogleReviewUrl : undefined,
+      tap_opens_google_review:
+        isGoogleReviewCard(resolvedProduct) && Boolean(safeGoogleReviewUrl),
       admin_provisioned: true,
     };
 
@@ -132,7 +344,8 @@ export async function provisionIndividualClientCardAction(formData: FormData): P
       .insert({
         code,
         owner_id: adminUser.id,
-        product: 'business',
+        product: resolvedProduct,
+        target_url: isGoogleReviewCard(resolvedProduct) ? safeGoogleReviewUrl || null : null,
         status: 'active',
         batch_name: 'VIP-Individuals',
       })
@@ -155,6 +368,7 @@ export async function provisionIndividualClientCardAction(formData: FormData): P
       vodafone_cash: vodafoneCash,
       instapay_url: instapayUrl,
       avatar_url: avatarUrl,
+      google_review_url: isGoogleReviewCard(resolvedProduct) ? safeGoogleReviewUrl || null : null,
       theme_color: '#181818',
       social_links: socialLinks,
       is_active: true,
@@ -162,7 +376,7 @@ export async function provisionIndividualClientCardAction(formData: FormData): P
 
     if (bcErr) throw bcErr;
 
-    revalidatePath('/admin');
+    revalidateAdminDashboardRoutes();
     revalidatePath('/dashboard');
     revalidatePath(`/c/${slug}`);
 
@@ -184,6 +398,7 @@ export async function generateBatchAction(
   const product = (formData.get('product')?.toString() || 'business') as CardProduct;
   const batchName = formData.get('batch_name')?.toString()?.trim() || `Batch-${Date.now()}`;
   const targetUrl = normalizeUrl(formData.get('target_url')?.toString()) || null;
+  const loyaltySlug = (formData.get('loyalty_slug')?.toString() || '').trim().toLowerCase();
   const quantity = parseInt(formData.get('quantity')?.toString() || '10', 10);
 
   if (quantity < 1 || quantity > 500) {
@@ -191,6 +406,24 @@ export async function generateBatchAction(
   }
 
   try {
+    let resolvedTargetUrl: string | null = product === 'review' ? targetUrl : null;
+    let resolvedStatus: CardStatus = 'unclaimed';
+    let resolvedOwnerId: string | null = null;
+
+    if (product === 'loyalty' && loyaltySlug && /^[a-z0-9-]+$/.test(loyaltySlug)) {
+      const { data: prog } = await supabaseAdmin
+        .from('loyalty_programs')
+        .select('owner_id, slug')
+        .eq('slug', loyaltySlug)
+        .maybeSingle();
+
+      if (prog) {
+        resolvedTargetUrl = `/l/${prog.slug}`;
+        resolvedStatus = 'active';
+        resolvedOwnerId = prog.owner_id;
+      }
+    }
+
     const { data: existing } = await supabaseAdmin.from('cards').select('code');
     const existingCodes = new Set(
       ((existing || []) as Array<{ code: string }>).map((c) => c.code)
@@ -201,17 +434,18 @@ export async function generateBatchAction(
       const code = generateUnambiguousCode(existingCodes);
       rowsToInsert.push({
         code,
+        owner_id: resolvedOwnerId,
         product,
-        status: 'unclaimed',
+        status: resolvedStatus,
         batch_name: batchName,
-        target_url: product === 'review' ? targetUrl : null,
+        target_url: resolvedTargetUrl,
       });
     }
 
     const { error: insertErr } = await supabaseAdmin.from('cards').insert(rowsToInsert);
     if (insertErr) throw insertErr;
 
-    revalidatePath('/admin');
+    revalidateAdminDashboardRoutes();
     return { success: true, count: quantity };
   } catch (err: unknown) {
     console.error('generateBatchAction error:', err);
@@ -238,11 +472,73 @@ export async function updateCardStatusAction(
     const { error } = await supabaseAdmin.from('cards').update(updateData).eq('id', cardId);
     if (error) throw error;
 
-    revalidatePath('/admin');
+    revalidateAdminDashboardRoutes();
     revalidatePath('/dashboard');
     return { success: true };
   } catch (err: unknown) {
     return { success: false, error: getErrMsg(err, 'فشل التحديث') };
+  }
+}
+
+export async function adminTransferCardOwnerAction(
+  cardId: string,
+  recipientEmail: string
+): Promise<{ success: boolean; error?: string }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  try {
+    const cleanEmail = recipientEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      return { success: false, error: 'يرجى إدخال البريد الإلكتروني للمالك الجديد.' };
+    }
+
+    const recipientRes = await findAuthUserByEmail(cleanEmail);
+    if (recipientRes.status === 'lookup_error') {
+      return { success: false, error: 'تعذر التحقق من حساب المستخدم بسبب خطأ مؤقت في النظام، يرجى المحاولة لاحقاً.' };
+    }
+    if (recipientRes.status === 'not_found') {
+      return {
+        success: false,
+        error: `لا يوجد حساب مسجل بالبريد (${cleanEmail}) بعد. يمكن للعميل التسجيل أولاً أو استخدام رابط التفعيل.`,
+      };
+    }
+    const recipient = recipientRes.user;
+
+    const { error: upErr } = await supabaseAdmin
+      .from('cards')
+      .update({ owner_id: recipient.id })
+      .eq('id', cardId);
+
+    if (upErr) throw upErr;
+
+    const { data: bc } = await supabaseAdmin
+      .from('business_cards')
+      .select('id, social_links')
+      .eq('card_id', cardId)
+      .maybeSingle();
+
+    if (bc) {
+      const prevSocials =
+        bc.social_links && typeof bc.social_links === 'object' && !Array.isArray(bc.social_links)
+          ? (bc.social_links as CardSocialLinks)
+          : {};
+      await supabaseAdmin
+        .from('business_cards')
+        .update({
+          social_links: { ...prevSocials, admin_provisioned: false },
+        })
+        .eq('id', bc.id);
+    }
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard');
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('adminTransferCardOwnerAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر نقل ملكية الكارت.') };
   }
 }
 
@@ -332,7 +628,7 @@ export async function createCompanyAction(formData: FormData): Promise<{
       }
     }
 
-    revalidatePath('/admin');
+    revalidateAdminDashboardRoutes();
     revalidatePath('/dashboard');
     return { success: true, slug, generatedCards };
   } catch (err: unknown) {
@@ -341,50 +637,1890 @@ export async function createCompanyAction(formData: FormData): Promise<{
   }
 }
 
-export async function getAdminDashboardData() {
+export async function addCardsToCompanyFleetAction(
+  companyId: string,
+  quantity: number
+): Promise<{ success: boolean; error?: string; count?: number }> {
   const adminUser = await getAdminUser();
   if (!adminUser) {
-    return { isAdmin: false, cards: [] as CardWithDetails[], batches: [] as string[], companies: [] as Company[] };
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  const safeQty = Math.floor(quantity);
+  if (!Number.isFinite(safeQty) || safeQty < 1 || safeQty > 200) {
+    return { success: false, error: 'الكمية يجب أن تكون بين 1 و 200 كارت.' };
   }
 
   try {
-    const [{ data: cards }, { data: businessCards }, { data: companies }, { data: scans }] =
-      await Promise.all([
-        supabaseAdmin.from('cards').select('*').order('created_at', { ascending: false }).limit(300),
-        supabaseAdmin.from('business_cards').select('*'),
-        supabaseAdmin.from('companies').select('*').order('created_at', { ascending: false }),
-        supabaseAdmin.from('scans').select('card_id'),
-      ]);
+    const { data: company, error: coErr } = await supabaseAdmin
+      .from('companies')
+      .select('id, name, slug, batch_name')
+      .eq('id', companyId)
+      .maybeSingle();
 
-    const bcByCardId = new Map<string, BusinessCard>();
-    for (const bc of businessCards || []) {
-      bcByCardId.set(bc.card_id, bc as BusinessCard);
+    if (coErr || !company) {
+      return { success: false, error: 'لم يتم العثور على الشركة.' };
     }
 
-    const scanCounts = new Map<string, number>();
-    for (const s of scans || []) {
-      scanCounts.set(s.card_id, (scanCounts.get(s.card_id) || 0) + 1);
+    const batchName =
+      company.batch_name || `CORP-${company.slug.toUpperCase().slice(0, 14)}`;
+
+    if (!company.batch_name) {
+      await supabaseAdmin
+        .from('companies')
+        .update({ batch_name: batchName })
+        .eq('id', company.id);
     }
 
-    const typedCards = (cards || []) as Card[];
-    const enrichedCards: CardWithDetails[] = typedCards.map((c) => ({
-      ...c,
-      business_card: bcByCardId.get(c.id) || null,
-      scan_count: scanCounts.get(c.id) || 0,
-    }));
+    const [{ data: existing }, { count: existingInBatch }] = await Promise.all([
+      supabaseAdmin.from('cards').select('code'),
+      supabaseAdmin
+        .from('cards')
+        .select('*', { count: 'exact', head: true })
+        .eq('batch_name', batchName),
+    ]);
 
-    const batches = Array.from(
-      new Set(typedCards.map((c) => c.batch_name).filter(Boolean))
-    ) as string[];
+    const existingCodes = new Set(
+      ((existing || []) as Array<{ code: string }>).map((c) => c.code)
+    );
+
+    const cardRows = [];
+    for (let i = 0; i < safeQty; i++) {
+      const code = generateUnambiguousCode(existingCodes);
+      cardRows.push({
+        code,
+        owner_id: adminUser.id,
+        product: 'business' as CardProduct,
+        status: 'active' as CardStatus,
+        batch_name: batchName,
+      });
+    }
+
+    const { data: insertedCards, error: insertErr } = await supabaseAdmin
+      .from('cards')
+      .insert(cardRows)
+      .select('id, code');
+
+    if (insertErr) throw insertErr;
+
+    const startIdx = existingInBatch || 0;
+    if (insertedCards && insertedCards.length > 0) {
+      const bcRows = insertedCards.map((c: { id: string; code: string }, idx: number) => ({
+        card_id: c.id,
+        slug: `${company.slug}-emp-${startIdx + idx + 1}-${c.code.toLowerCase()}`,
+        full_name: `${company.name} — كارت #${startIdx + idx + 1}`,
+        company: company.name,
+        theme_color: '#181818',
+        social_links: { surface_theme: 'obsidian', admin_provisioned: true },
+        is_active: true,
+      }));
+      await supabaseAdmin.from('business_cards').insert(bcRows);
+    }
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard');
+    revalidatePath(`/org/${company.slug}`);
+
+    return { success: true, count: insertedCards?.length || safeQty };
+  } catch (err: unknown) {
+    console.error('addCardsToCompanyFleetAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر إضافة كروت للأسطول.') };
+  }
+}
+
+export async function updateCompanyManagerEmailAction(
+  companyId: string,
+  contactEmail: string
+): Promise<{ success: boolean; error?: string }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  try {
+    const cleanEmail = contactEmail.trim().toLowerCase() || null;
+
+    const { data: updated, error } = await supabaseAdmin
+      .from('companies')
+      .update({ contact_email: cleanEmail })
+      .eq('id', companyId)
+      .select('slug')
+      .single();
+
+    if (error) throw error;
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard');
+    if (updated?.slug) {
+      revalidatePath(`/org/${updated.slug}`);
+    }
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('updateCompanyManagerEmailAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر تحديث بريد مسؤول الشركة.') };
+  }
+}
+
+export async function createLoyaltyProgramAction(formData: FormData): Promise<{
+  success: boolean;
+  error?: string;
+  slug?: string;
+  pin?: string;
+  generatedCards?: number;
+}> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  try {
+    const businessName = (formData.get('business_name')?.toString() || '').trim().slice(0, 60);
+    if (!businessName) {
+      return { success: false, error: 'يرجى إدخال اسم المطعم أو النشاط التجاري.' };
+    }
+
+    const rawSlugInput = (formData.get('slug')?.toString() || '').trim();
+    const hasCustomSlug = rawSlugInput.length > 0;
+    let finalSlug = sanitizeKebabSlug(hasCustomSlug ? rawSlugInput : businessName);
+
+    if (!finalSlug) {
+      finalSlug = `loyalty-${Math.floor(1000 + Math.random() * 9000)}`;
+    }
+
+    if (RESERVED_LOYALTY_SLUGS.has(finalSlug)) {
+      if (hasCustomSlug) {
+        return {
+          success: false,
+          error: 'هذا الرابط المختصر محجوز للنظام، يرجى اختيار رابط آخر.',
+        };
+      }
+      finalSlug = `${finalSlug}-${Math.floor(100 + Math.random() * 900)}`;
+    }
+
+    const { data: slugTaken } = await supabaseAdmin
+      .from('loyalty_programs')
+      .select('id')
+      .eq('slug', finalSlug)
+      .maybeSingle();
+
+    if (slugTaken) {
+      if (hasCustomSlug) {
+        return {
+          success: false,
+          error: 'هذا الرابط المختصر مستخدم بالفعل لنظام ولاء آخر، اختر رابطاً مختلفاً.',
+        };
+      }
+      finalSlug = `${finalSlug}-${Math.floor(100 + Math.random() * 900)}`;
+    }
+
+    const ownerEmailRaw = (formData.get('owner_email')?.toString() || '').trim().toLowerCase();
+    let resolvedOwnerId = adminUser.id;
+    if (ownerEmailRaw) {
+      const ownerRes = await findAuthUserByEmail(ownerEmailRaw);
+      if (ownerRes.status === 'lookup_error') {
+        return { success: false, error: 'تعذر التحقق من حساب مالك النظام بسبب خطأ مؤقت في النظام، يرجى المحاولة لاحقاً.' };
+      }
+      if (ownerRes.status === 'not_found') {
+        return {
+          success: false,
+          error: `لا يوجد حساب مسجل بالبريد (${ownerEmailRaw}) بعد. اترك حقل البريد فارغاً لإنشاء النظام تحت إدارتك الآن ويمكنك تعيين المالك لاحقاً.`,
+        };
+      }
+      const ownerUser = ownerRes.user;
+      resolvedOwnerId = ownerUser.id;
+
+      // Grant restaurant loyalty role only to newly assigned non-admin owners
+      if (!isSuperAdminEmail(ownerEmailRaw)) {
+        try {
+          await supabaseAdmin.auth.admin.updateUserById(ownerUser.id, {
+            app_metadata: { role: 'restaurant' },
+          });
+        } catch (roleErr) {
+          console.error('Assign restaurant role non-fatal error:', roleErr);
+        }
+      }
+    }
+
+    const rawColor = (formData.get('primary_color')?.toString() || '').trim();
+    const primaryColor = /^#[0-9A-Fa-f]{6}$/.test(rawColor) ? rawColor : '#181818';
+
+    const parsedStamps = parseInt(formData.get('stamps_required')?.toString() || '6', 10);
+    const stampsRequired = Math.min(Math.max(Number.isFinite(parsedStamps) ? parsedStamps : 6, 3), 12);
+
+    const parsedMinBill = parseInt(formData.get('min_bill_egp')?.toString() || '100', 10);
+    const minBillEgp = Number.isFinite(parsedMinBill) ? Math.max(parsedMinBill, 0) : 100;
+
+    const parsedCooldown = parseInt(formData.get('cooldown_hours')?.toString() || '18', 10);
+    const cooldownHours = Math.min(
+      Math.max(Number.isFinite(parsedCooldown) ? parsedCooldown : 18, 1),
+      72
+    );
+
+    const rewardTitle =
+      (formData.get('reward_title')?.toString() || '').trim().slice(0, 80) ||
+      'وجبتك السادسة مجاناً';
+    const rewardTerms =
+      (formData.get('reward_terms')?.toString() || '').trim() ||
+      'بحد أقصى متوسط طلباتك أو من قائمة المكافآت المختارة';
+    const menuUrl = (formData.get('menu_url')?.toString() || '').trim();
+    const encodedRewardTerms = encodeRewardTermsAndMenu(rewardTerms, menuUrl);
+
+    const parsedTableQty = parseInt(
+      formData.get('table_cards_quantity')?.toString() || '0',
+      10
+    );
+    const tableCardsQuantity = Number.isFinite(parsedTableQty)
+      ? Math.min(Math.max(parsedTableQty, 0), 200)
+      : 0;
+
+    const programId = crypto.randomUUID();
+    const initialPin = generateRandomPin();
+    const dailyPinHash = hashDailyPin(initialPin, programId);
+
+    const { error: insertErr } = await supabaseAdmin.from('loyalty_programs').insert({
+      id: programId,
+      owner_id: resolvedOwnerId,
+      slug: finalSlug,
+      business_name: businessName,
+      primary_color: primaryColor,
+      stamps_required: stampsRequired,
+      min_bill_egp: minBillEgp,
+      reward_title: rewardTitle,
+      reward_terms: encodedRewardTerms,
+      cooldown_hours: cooldownHours,
+      daily_pin_hash: dailyPinHash,
+      daily_pin_display: initialPin,
+      pin_rotated_at: new Date().toISOString(),
+      is_active: true,
+    });
+
+    if (insertErr) {
+      if (insertErr.code === '23505') {
+        return {
+          success: false,
+          error: 'الرابط المختصر مستخدم بالفعل، يرجى اختيار رابط آخر.',
+        };
+      }
+      throw insertErr;
+    }
+
+    let generatedCards = 0;
+    if (tableCardsQuantity > 0) {
+      const { data: existing } = await supabaseAdmin.from('cards').select('code');
+      const existingCodes = new Set(
+        ((existing || []) as Array<{ code: string }>).map((c) => c.code)
+      );
+
+      const batchName = `LOYALTY-${finalSlug.toUpperCase().slice(0, 20)}`;
+      const cardRows = [];
+      for (let i = 0; i < tableCardsQuantity; i++) {
+        const code = generateUnambiguousCode(existingCodes);
+        cardRows.push({
+          code,
+          owner_id: resolvedOwnerId,
+          product: 'loyalty' as CardProduct,
+          status: 'active' as CardStatus,
+          batch_name: batchName,
+          target_url: `/l/${finalSlug}`,
+        });
+      }
+
+      const { error: cardsErr } = await supabaseAdmin.from('cards').insert(cardRows);
+      if (cardsErr) throw cardsErr;
+      generatedCards = cardRows.length;
+    }
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard');
+    revalidatePath('/dashboard/loyalty');
+    revalidatePath(`/dashboard/loyalty/${finalSlug}`);
+    revalidatePath(`/l/${finalSlug}`);
+
+    return {
+      success: true,
+      slug: finalSlug,
+      pin: initialPin,
+      generatedCards,
+    };
+  } catch (err: unknown) {
+    console.error('createLoyaltyProgramAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر إنشاء نظام الولاء الجديد.') };
+  }
+}
+
+export async function toggleLoyaltyProgramStatusAction(
+  programId: string,
+  isActive: boolean
+): Promise<{ success: boolean; error?: string }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  try {
+    const { data: updated, error } = await supabaseAdmin
+      .from('loyalty_programs')
+      .update({ is_active: isActive })
+      .eq('id', programId)
+      .select('slug')
+      .single();
+
+    if (error) throw error;
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard');
+    revalidatePath('/dashboard/loyalty');
+    if (updated?.slug) {
+      revalidatePath(`/dashboard/loyalty/${updated.slug}`);
+      revalidatePath(`/l/${updated.slug}`);
+    }
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('toggleLoyaltyProgramStatusAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر تحديث حالة نظام الولاء.') };
+  }
+}
+
+export async function adminRotateLoyaltyPinAction(programId: string): Promise<{
+  success: boolean;
+  error?: string;
+  newPin?: string;
+}> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  try {
+    const { data: prog, error: fetchErr } = await supabaseAdmin
+      .from('loyalty_programs')
+      .select('id, slug')
+      .eq('id', programId)
+      .maybeSingle();
+
+    if (fetchErr || !prog) {
+      return { success: false, error: 'نظام الولاء غير موجود.' };
+    }
+
+    const newPin = generateRandomPin();
+    const newHash = hashDailyPin(newPin, prog.id);
+    const rotatedAt = new Date().toISOString();
+
+    const { error: updateErr } = await supabaseAdmin
+      .from('loyalty_programs')
+      .update({
+        daily_pin_hash: newHash,
+        daily_pin_display: newPin,
+        pin_rotated_at: rotatedAt,
+      })
+      .eq('id', prog.id);
+
+    if (updateErr) throw updateErr;
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard/loyalty');
+    revalidatePath(`/dashboard/loyalty/${prog.slug}`);
+
+    return { success: true, newPin };
+  } catch (err: unknown) {
+    console.error('adminRotateLoyaltyPinAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر تدوير كود الكاشير.') };
+  }
+}
+
+export async function assignLoyaltyProgramOwnerAction(
+  programId: string,
+  ownerEmail: string
+): Promise<{ success: boolean; error?: string }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  try {
+    const cleanEmail = ownerEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      return { success: false, error: 'يرجى إدخال البريد الإلكتروني لمالك المطعم.' };
+    }
+
+    const ownerRes = await findAuthUserByEmail(cleanEmail);
+    if (ownerRes.status === 'lookup_error') {
+      return { success: false, error: 'تعذر التحقق من حساب مالك المطعم بسبب خطأ مؤقت في النظام، يرجى المحاولة لاحقاً.' };
+    }
+    if (ownerRes.status === 'not_found') {
+      return {
+        success: false,
+        error: `لا يوجد حساب مسجل بالبريد (${cleanEmail}) بعد. اطلب من صاحب المطعم إنشاء حساب أولاً.`,
+      };
+    }
+    const ownerUser = ownerRes.user;
+
+    const { data: updated, error } = await supabaseAdmin
+      .from('loyalty_programs')
+      .update({ owner_id: ownerUser.id })
+      .eq('id', programId)
+      .select('slug')
+      .single();
+
+    if (error) throw error;
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard');
+    revalidatePath('/dashboard/loyalty');
+    if (updated?.slug) {
+      revalidatePath(`/dashboard/loyalty/${updated.slug}`);
+    }
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('assignLoyaltyProgramOwnerAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر تعيين مالك نظام الولاء.') };
+  }
+}
+
+export async function generateLoyaltyTableCardsAction(
+  programId: string,
+  quantity: number
+): Promise<{ success: boolean; error?: string; count?: number }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  const safeQty = Math.floor(quantity);
+  if (!Number.isFinite(safeQty) || safeQty < 1 || safeQty > 200) {
+    return { success: false, error: 'الكمية يجب أن تكون بين 1 و 200 كارت.' };
+  }
+
+  try {
+    const { data: prog, error: progErr } = await supabaseAdmin
+      .from('loyalty_programs')
+      .select('id, slug, owner_id')
+      .eq('id', programId)
+      .maybeSingle();
+
+    if (progErr || !prog) {
+      return { success: false, error: 'نظام الولاء غير موجود.' };
+    }
+
+    const { data: existing } = await supabaseAdmin.from('cards').select('code');
+    const existingCodes = new Set(
+      ((existing || []) as Array<{ code: string }>).map((c) => c.code)
+    );
+
+    const batchName = `LOYALTY-${prog.slug.toUpperCase().slice(0, 20)}`;
+    const cardRows = [];
+    for (let i = 0; i < safeQty; i++) {
+      const code = generateUnambiguousCode(existingCodes);
+      cardRows.push({
+        code,
+        owner_id: prog.owner_id,
+        product: 'loyalty' as CardProduct,
+        status: 'active' as CardStatus,
+        batch_name: batchName,
+        target_url: `/l/${prog.slug}`,
+      });
+    }
+
+    const { error: insertErr } = await supabaseAdmin.from('cards').insert(cardRows);
+    if (insertErr) throw insertErr;
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard/loyalty');
+
+    return { success: true, count: cardRows.length };
+  } catch (err: unknown) {
+    console.error('generateLoyaltyTableCardsAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر توليد كروت الطاولات.') };
+  }
+}
+
+export async function updateCardOrderStatusAction(
+  requestId: string,
+  status: CardOrderStatus
+): Promise<{ success: boolean; error?: string }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  if (!['requested', 'contacted', 'completed', 'cancelled'].includes(status)) {
+    return { success: false, error: 'حالة الطلب غير صالحة.' };
+  }
+
+  try {
+    const { error } = await supabaseAdmin
+      .from('card_order_requests')
+      .update({ status })
+      .eq('id', requestId);
+
+    if (error) throw error;
+
+    revalidatePath('/admin');
+    return { success: true };
+  } catch (err: unknown) {
+    console.error('updateCardOrderStatusAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر تحديث حالة طلب الكارت.') };
+  }
+}
+
+function isMissingSchemaError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string };
+  return (
+    e.code === '42703' ||
+    e.code === '42P01' ||
+    e.code === 'PGRST204' ||
+    e.code === 'PGRST205' ||
+    Boolean(e.message?.includes('deleted_at') || e.message?.includes('admin_audit_logs'))
+  );
+}
+
+async function writeAdminAuditLog(params: {
+  actorId: string;
+  actorEmail: string;
+  action: string;
+  targetIds: string[];
+  metadata?: Record<string, unknown>;
+}): Promise<void> {
+  try {
+    const { error } = await supabaseAdmin.from('admin_audit_logs').insert({
+      actor_id: params.actorId,
+      actor_email: params.actorEmail,
+      action: params.action,
+      target_type: 'card',
+      target_ids: params.targetIds,
+      metadata: params.metadata || {},
+    });
+    if (error && !isMissingSchemaError(error)) {
+      console.error('writeAdminAuditLog error:', error);
+    }
+  } catch (err) {
+    console.error('writeAdminAuditLog unexpected error:', err);
+  }
+}
+
+function normalizeCardIds(rawIds: string[]): string[] {
+  return Array.from(
+    new Set(
+      (rawIds || [])
+        .map((id) => (typeof id === 'string' ? id.trim() : ''))
+        .filter((id) => /^[0-9a-f-]{36}$/i.test(id))
+    )
+  ).slice(0, 200);
+}
+
+async function computeAnalyticsFallbackUncached(
+  days: AnalyticsRangeDays
+): Promise<AdminCommandCenterAnalytics> {
+  const now = new Date();
+  const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const currStart = new Date(todayUtc.getTime() - (days - 1) * 86400_000);
+  const prevStart = new Date(currStart.getTime() - days * 86400_000);
+  const weekStart = new Date(todayUtc.getTime() - 6 * 86400_000);
+  const prevWeekStart = new Date(todayUtc.getTime() - 13 * 86400_000);
+
+  // Bounded projection queries (only analytics columns, zero PII/IPs)
+  const cardSelectPrimary =
+    'id, code, product, status, batch_name, target_url, created_at, deleted_at, is_free_profile';
+  const cardSelectLegacy = 'id, code, product, status, batch_name, target_url, created_at';
+
+  const [
+    cardsRes,
+    scansRes,
+    bcRes,
+    loyaltyRes,
+    ordersRes,
+    auditRes,
+  ] = await Promise.all([
+    supabaseAdmin.from('cards').select(cardSelectPrimary).limit(10000),
+    supabaseAdmin
+      .from('scans')
+      .select('card_id, scanned_at, source, city, country')
+      .gte('scanned_at', prevStart.toISOString())
+      .limit(20000),
+    supabaseAdmin.from('business_cards').select('card_id, full_name').limit(10000),
+    supabaseAdmin.from('loyalty_programs').select('slug, business_name').limit(500),
+    supabaseAdmin.from('card_order_requests').select('created_at').limit(5000),
+    supabaseAdmin
+      .from('admin_audit_logs')
+      .select('id, action, target_type, target_ids, metadata, created_at')
+      .order('created_at', { ascending: false })
+      .limit(8),
+  ]);
+
+  let cardRows: Array<{
+    id: string;
+    code: string;
+    product: CardProduct;
+    status: CardStatus;
+    batch_name: string | null;
+    target_url: string | null;
+    created_at: string;
+    deleted_at?: string | null;
+    is_free_profile?: boolean | null;
+  }> = [];
+
+  if (!cardsRes.error && cardsRes.data) {
+    cardRows = cardsRes.data as unknown as typeof cardRows;
+  } else {
+    const legacy = await supabaseAdmin.from('cards').select(cardSelectLegacy).limit(10000);
+    cardRows = (legacy.data || []) as unknown as typeof cardRows;
+  }
+
+  const activeCards = cardRows.filter((c) => !c.deleted_at);
+  const deletedCards = cardRows.filter((c) => Boolean(c.deleted_at));
+  const activeCardSet = new Set(activeCards.map((c) => c.id));
+
+  const bcNameByCardId = new Map<string, string>();
+  for (const bc of (bcRes.data || []) as Array<{ card_id: string; full_name: string }>) {
+    if (bc.full_name?.trim()) bcNameByCardId.set(bc.card_id, bc.full_name.trim());
+  }
+  const lpNameBySlug = new Map<string, string>();
+  for (const lp of (loyaltyRes.data || []) as Array<{ slug: string; business_name: string }>) {
+    if (lp.business_name?.trim()) lpNameBySlug.set(`/l/${lp.slug}`, lp.business_name.trim());
+  }
+
+  const currMs = currStart.getTime();
+  const prevMs = prevStart.getTime();
+  const weekMs = weekStart.getTime();
+  const prevWeekMs = prevWeekStart.getTime();
+
+  const sparkDays = Array.from({ length: 7 }, (_, idx) => {
+    const d = new Date(todayUtc.getTime() - (6 - idx) * 86400_000);
+    return d.toISOString().slice(0, 10);
+  });
+
+  const sparkTotalCards = sparkDays.map(
+    (d) => activeCards.filter((c) => c.created_at.slice(0, 10) <= d).length
+  );
+  const sparkActiveCards = sparkDays.map(
+    (d) =>
+      activeCards.filter((c) => c.status === 'active' && c.created_at.slice(0, 10) <= d).length
+  );
+  const sparkNewWeek = sparkDays.map(
+    (d) => activeCards.filter((c) => c.created_at.slice(0, 10) === d).length
+  );
+  const sparkFree = sparkDays.map(
+    (d) =>
+      activeCards.filter((c) => Boolean(c.is_free_profile) && c.created_at.slice(0, 10) <= d)
+        .length
+  );
+
+  const orderRows = (!ordersRes.error && ordersRes.data
+    ? ordersRes.data
+    : []) as Array<{ created_at: string }>;
+  const sparkOrders = sparkDays.map(
+    (d) => orderRows.filter((o) => o.created_at.slice(0, 10) === d).length
+  );
+
+  const scanRows = ((!scansRes.error && scansRes.data ? scansRes.data : []) as Array<{
+    card_id: string;
+    scanned_at: string;
+    source?: string | null;
+    city?: string | null;
+    country?: string | null;
+  }>).filter((s) => activeCardSet.has(s.card_id));
+
+  const sparkScans = sparkDays.map(
+    (d) => scanRows.filter((s) => s.scanned_at.slice(0, 10) === d).length
+  );
+
+  const tsMap = new Map<string, { total: number; nfc: number; qr: number; other: number }>();
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(todayUtc.getTime() - i * 86400_000).toISOString().slice(0, 10);
+    tsMap.set(d, { total: 0, nfc: 0, qr: 0, other: 0 });
+  }
+
+  let scansCurr = 0;
+  let scansPrev = 0;
+  const scansByCard = new Map<string, number>();
+  const cityCounts = new Map<string, { city: string; country: string; count: number }>();
+
+  for (const s of scanRows) {
+    const t = new Date(s.scanned_at).getTime();
+    if (t >= currMs) {
+      scansCurr++;
+      const d = s.scanned_at.slice(0, 10);
+      const bucket = tsMap.get(d);
+      if (bucket) {
+        bucket.total++;
+        if (s.source === 'nfc') bucket.nfc++;
+        else if (s.source === 'qr') bucket.qr++;
+        else bucket.other++;
+      }
+      scansByCard.set(s.card_id, (scansByCard.get(s.card_id) || 0) + 1);
+      const cKey = `${s.city || 'غير محدد'}__${s.country || ''}`;
+      const existingCity = cityCounts.get(cKey);
+      if (existingCity) existingCity.count++;
+      else {
+        cityCounts.set(cKey, {
+          city: s.city || 'غير محدد',
+          country: s.country || '',
+          count: 1,
+        });
+      }
+    } else if (t >= prevMs) {
+      scansPrev++;
+    }
+  }
+
+  const productCounts = new Map<CardProduct, number>();
+  const batchCounts = new Map<string, { count: number; active_count: number }>();
+
+  for (const c of activeCards) {
+    productCounts.set(c.product, (productCounts.get(c.product) || 0) + 1);
+    const bName = (c.batch_name || '').trim() || 'بدون دفعة';
+    const currB = batchCounts.get(bName) || { count: 0, active_count: 0 };
+    currB.count++;
+    if (c.status === 'active') currB.active_count++;
+    batchCounts.set(bName, currB);
+  }
+
+  const topCards = activeCards
+    .map((c) => {
+      const label =
+        bcNameByCardId.get(c.id) ||
+        (c.target_url ? lpNameBySlug.get(c.target_url) : undefined) ||
+        c.code;
+      return {
+        card_id: c.id,
+        code: c.code,
+        label,
+        product: c.product,
+        batch_name: c.batch_name,
+        status: c.status,
+        scans: scansByCard.get(c.id) || 0,
+        all_time_scans: scansByCard.get(c.id) || 0,
+      };
+    })
+    .filter((x) => x.scans > 0)
+    .sort((a, b) => b.scans - a.scans)
+    .slice(0, 10);
+
+  const cardById = new Map(activeCards.map((c) => [c.id, c]));
+  const activityItems: Array<Record<string, unknown>> = [];
+
+  for (const s of [...scanRows].sort((a, b) => b.scanned_at.localeCompare(a.scanned_at)).slice(0, 8)) {
+    const c = cardById.get(s.card_id);
+    if (!c) continue;
+    activityItems.push({
+      id: `scan-${s.card_id}-${s.scanned_at}`,
+      kind: 'scan',
+      card_code: c.code,
+      label: bcNameByCardId.get(c.id) || c.code,
+      source: s.source || 'direct',
+      city: s.city || null,
+      batch_name: null,
+      reason: null,
+      count: 1,
+      occurred_at: s.scanned_at,
+    });
+  }
+
+  for (const c of [...activeCards].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 6)) {
+    activityItems.push({
+      id: `card-${c.id}`,
+      kind: 'card_created',
+      card_code: c.code,
+      label: bcNameByCardId.get(c.id) || c.code,
+      source: c.product,
+      city: null,
+      batch_name: c.batch_name,
+      reason: null,
+      count: 1,
+      occurred_at: c.created_at,
+    });
+  }
+
+  for (const a of (auditRes.data || []) as Array<{
+    id: string;
+    action: string;
+    target_type: string;
+    target_ids: string[];
+    metadata: Record<string, unknown>;
+    created_at: string;
+  }>) {
+    const codes = Array.isArray(a.metadata?.codes) ? (a.metadata.codes as string[]) : [];
+    activityItems.push({
+      id: `audit-${a.id}`,
+      kind: a.action,
+      card_code: codes[0] || '',
+      label: codes[0] || a.target_type,
+      source: a.target_type,
+      city: null,
+      batch_name: null,
+      reason: typeof a.metadata?.reason === 'string' ? a.metadata.reason : null,
+      count: Math.max(1, a.target_ids?.length || 1),
+      occurred_at: a.created_at,
+    });
+  }
+
+  activityItems.sort((a, b) =>
+    String(b.occurred_at || '').localeCompare(String(a.occurred_at || ''))
+  );
+
+  const { count: allTimeScansCount } = await supabaseAdmin
+    .from('scans')
+    .select('id', { count: 'exact', head: true });
+
+  const ordersCurr = orderRows.filter((o) => new Date(o.created_at).getTime() >= currMs).length;
+  const ordersPrev = orderRows.filter((o) => {
+    const t = new Date(o.created_at).getTime();
+    return t >= prevMs && t < currMs;
+  }).length;
+
+  const rawPayload = {
+    range_days: days,
+    generated_at: now.toISOString(),
+    kpis: {
+      total_cards: {
+        current: activeCards.length,
+        previous: activeCards.filter((c) => new Date(c.created_at).getTime() < currMs).length,
+        sparkline: sparkTotalCards,
+      },
+      active_cards: {
+        current: activeCards.filter((c) => c.status === 'active').length,
+        previous: activeCards.filter(
+          (c) => c.status === 'active' && new Date(c.created_at).getTime() < currMs
+        ).length,
+        sparkline: sparkActiveCards,
+      },
+      scans: {
+        current: scansCurr,
+        previous: scansPrev,
+        all_time: allTimeScansCount ?? scansCurr,
+        sparkline: sparkScans,
+      },
+      new_cards_week: {
+        current: activeCards.filter((c) => new Date(c.created_at).getTime() >= weekMs).length,
+        previous: activeCards.filter((c) => {
+          const t = new Date(c.created_at).getTime();
+          return t >= prevWeekMs && t < weekMs;
+        }).length,
+        sparkline: sparkNewWeek,
+      },
+      free_profiles: {
+        current: activeCards.filter((c) => Boolean(c.is_free_profile)).length,
+        previous: activeCards.filter(
+          (c) => Boolean(c.is_free_profile) && new Date(c.created_at).getTime() < currMs
+        ).length,
+        sparkline: sparkFree,
+      },
+      orders: {
+        current: orderRows.length,
+        previous: Math.max(orderRows.length - ordersCurr, 0),
+        period_current: ordersCurr,
+        period_previous: ordersPrev,
+        sparkline: sparkOrders,
+      },
+    },
+    timeseries: Array.from(tsMap.entries()).map(([date, val]) => ({ date, ...val })),
+    status_breakdown: {
+      assigned: activeCards.filter((c) => c.status === 'active').length,
+      unassigned: activeCards.filter((c) => c.status === 'unclaimed').length,
+      lost: activeCards.filter((c) => c.status === 'lost').length,
+      suspended: activeCards.filter((c) => c.status === 'suspended').length,
+      deleted: deletedCards.length,
+      total_all: cardRows.length,
+    },
+    product_breakdown: (['business', 'review', 'loyalty'] as CardProduct[]).map((product) => ({
+      product,
+      count: productCounts.get(product) || 0,
+    })),
+    top_cards: topCards,
+    by_batch: Array.from(batchCounts.entries())
+      .map(([batch_name, v]) => ({ batch_name, count: v.count, active_count: v.active_count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10),
+    top_cities: Array.from(cityCounts.values()).sort((a, b) => b.count - a.count).slice(0, 20),
+    activity_feed: activityItems.slice(0, 15),
+  };
+
+  return normalizeAnalyticsPayload(rawPayload, days, 'fallback');
+}
+
+async function loadAnalyticsFromDbUncached(
+  days: AnalyticsRangeDays
+): Promise<{ data: AdminCommandCenterAnalytics; rpcReady: boolean }> {
+  const { data: rpcRaw, error: rpcErr } = await supabaseAdmin.rpc(
+    'get_admin_command_center_analytics',
+    { p_days: days }
+  );
+
+  if (!rpcErr && rpcRaw) {
+    return {
+      data: normalizeAnalyticsPayload(rpcRaw, days, 'rpc'),
+      rpcReady: true,
+    };
+  }
+
+  if (rpcErr && !isMissingSchemaError(rpcErr)) {
+    console.warn('get_admin_command_center_analytics RPC warning:', rpcErr.message);
+  }
+
+  const fallback = await computeAnalyticsFallbackUncached(days);
+  return {
+    data: fallback,
+    rpcReady: false,
+  };
+}
+
+const getAnalyticsNextCached = unstable_cache(
+  async (days: AnalyticsRangeDays) => loadAnalyticsFromDbUncached(days),
+  ['kuwi-admin-command-center-analytics'],
+  { revalidate: 60, tags: [ANALYTICS_CACHE_TAG] }
+);
+
+async function readAdminAnalyticsCached(
+  days: AnalyticsRangeDays,
+  bypassCache = false
+): Promise<{ data: AdminCommandCenterAnalytics; rpcReady: boolean }> {
+  const nowMs = Date.now();
+  if (!bypassCache) {
+    const mem = analyticsMemCache.get(days);
+    if (mem && mem.expiresAt > nowMs) {
+      return { data: mem.data, rpcReady: mem.rpcReady };
+    }
+  }
+
+  const fresh = bypassCache
+    ? await loadAnalyticsFromDbUncached(days)
+    : await getAnalyticsNextCached(days);
+
+  analyticsMemCache.set(days, {
+    data: fresh.data,
+    rpcReady: fresh.rpcReady,
+    expiresAt: nowMs + ANALYTICS_CACHE_TTL_MS,
+  });
+
+  return fresh;
+}
+
+export async function getAdminCommandCenterAnalyticsAction(
+  rawDays: number = 30,
+  options?: { bypassCache?: boolean }
+): Promise<{
+  success: boolean;
+  data?: AdminCommandCenterAnalytics;
+  rpcReady?: boolean;
+  error?: string;
+}> {
+  // Auth MUST run strictly BEFORE accessing cache or database
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  try {
+    const days = parseAnalyticsRangeDays(rawDays);
+    const result = await readAdminAnalyticsCached(days, Boolean(options?.bypassCache));
+    return { success: true, data: result.data, rpcReady: result.rpcReady };
+  } catch (err) {
+    console.error('getAdminCommandCenterAnalyticsAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر تحميل تحليلات مركز القيادة.') };
+  }
+}
+
+async function enrichPageOwnerEmails(items: AdminCardSummary[]): Promise<AdminCardSummary[]> {
+  const uniqueOwnerIds = Array.from(
+    new Set(items.map((c) => c.owner_id).filter((id): id is string => Boolean(id)))
+  );
+  if (uniqueOwnerIds.length === 0) return items;
+
+  const emailById = new Map<string, string>();
+  try {
+    const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+    for (const u of usersData?.users || []) {
+      if (u.id && u.email) emailById.set(u.id, u.email);
+    }
+  } catch (err) {
+    console.error('enrichPageOwnerEmails fallback:', err);
+  }
+
+  return items.map((c) => ({
+    ...c,
+    owner_email: c.owner_id ? emailById.get(c.owner_id) || null : null,
+  }));
+}
+
+async function fetchAdminCardsPageInternal(
+  rawParams?: Partial<AdminCardsQueryState>
+): Promise<{ pageResult: AdminCardsPageResult; rpcReady: boolean }> {
+  const query: AdminCardsQueryState = {
+    ...DEFAULT_ADMIN_CARDS_QUERY,
+    ...(rawParams || {}),
+  };
+  const safePage = Math.max(1, Number(query.page) || 1);
+  const safePageSize: 25 | 50 | 100 =
+    query.pageSize === 50 || query.pageSize === 100 ? query.pageSize : 25;
+
+  const { data: rpcRaw, error: rpcErr } = await supabaseAdmin.rpc('get_admin_cards_page', {
+    p_view: query.view,
+    p_q: query.q,
+    p_status: query.status,
+    p_product: query.product,
+    p_batch: query.batch,
+    p_free_only: Boolean(query.freeOnly),
+    p_sort: query.sort,
+    p_dir: query.dir,
+    p_page: safePage,
+    p_page_size: safePageSize,
+  });
+
+  if (!rpcErr && rpcRaw && typeof rpcRaw === 'object') {
+    const r = rpcRaw as Record<string, unknown>;
+    const rawItems = Array.isArray(r.items) ? (r.items as AdminCardSummary[]) : [];
+    const totalCount = Math.max(0, Number(r.total_count) || 0);
+    const activeTotalCount = Math.max(0, Number(r.active_total_count) || 0);
+    const trashedTotalCount = Math.max(0, Number(r.trashed_total_count) || 0);
+    const batches = Array.isArray(r.batches)
+      ? r.batches.filter((b): b is string => typeof b === 'string' && b.trim().length > 0)
+      : [];
+    const totalPages = Math.max(1, Math.ceil(totalCount / safePageSize));
+    const clampedPage = Math.min(safePage, totalPages);
+    const enriched = await enrichPageOwnerEmails(rawItems);
+
+    return {
+      rpcReady: true,
+      pageResult: {
+        items: enriched,
+        totalCount,
+        activeTotalCount,
+        trashedTotalCount,
+        page: clampedPage,
+        pageSize: safePageSize,
+        totalPages,
+        batches,
+      },
+    };
+  }
+
+  // Fallback when migration 20261203 has not been executed yet (never ships all rows to browser)
+  const cardsRes = await supabaseAdmin
+    .from('cards')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(5000);
+  const allCards = (cardsRes.data || []) as Card[];
+  const activePool = allCards.filter((c) => !c.deleted_at);
+  const trashedPool = allCards.filter((c) => Boolean(c.deleted_at));
+  const pool = query.view === 'trash' ? trashedPool : activePool;
+
+  const bcRes = await supabaseAdmin.from('business_cards').select('*').limit(5000);
+  const bcByCard = new Map<string, BusinessCard>();
+  for (const bc of (bcRes.data || []) as BusinessCard[]) {
+    bcByCard.set(bc.card_id, bc);
+  }
+
+  const prepared: AdminCardSummary[] = pool.map((c) => ({
+    ...c,
+    business_card: bcByCard.get(c.id) || null,
+    scan_count: 0,
+    leads_count: 0,
+  }));
+
+  const sorted = filterAndSortAdminCards(prepared, query);
+  const paged = paginateItems(sorted, safePage, safePageSize);
+  const pageIds = paged.items.map((c) => c.id);
+
+  if (pageIds.length > 0) {
+    const { data: pageScans } = await supabaseAdmin
+      .from('scans')
+      .select('card_id')
+      .in('card_id', pageIds);
+    const scanMap = new Map<string, number>();
+    for (const s of (pageScans || []) as Array<{ card_id: string }>) {
+      scanMap.set(s.card_id, (scanMap.get(s.card_id) || 0) + 1);
+    }
+
+    const bcIds = paged.items
+      .map((c) => c.business_card?.id)
+      .filter((id): id is string => Boolean(id));
+    const leadMap = new Map<string, number>();
+    if (bcIds.length > 0) {
+      const { data: pageLeads } = await supabaseAdmin
+        .from('card_leads')
+        .select('business_card_id')
+        .in('business_card_id', bcIds);
+      for (const l of (pageLeads || []) as Array<{ business_card_id: string }>) {
+        leadMap.set(l.business_card_id, (leadMap.get(l.business_card_id) || 0) + 1);
+      }
+    }
+
+    for (const item of paged.items) {
+      item.scan_count = scanMap.get(item.id) || 0;
+      item.leads_count = item.business_card ? leadMap.get(item.business_card.id) || 0 : 0;
+    }
+  }
+
+  const enriched = await enrichPageOwnerEmails(paged.items);
+  const batches = Array.from(
+    new Set(activePool.map((c) => c.batch_name).filter((b): b is string => Boolean(b)))
+  ).sort();
+
+  return {
+    rpcReady: false,
+    pageResult: {
+      items: enriched,
+      totalCount: paged.totalItems,
+      activeTotalCount: activePool.length,
+      trashedTotalCount: trashedPool.length,
+      page: paged.page,
+      pageSize: safePageSize,
+      totalPages: paged.totalPages,
+      batches,
+    },
+  };
+}
+
+export async function getAdminCardsPageAction(
+  rawParams?: Partial<AdminCardsQueryState>
+): Promise<{ success: boolean; data?: AdminCardsPageResult; error?: string }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  try {
+    const { pageResult } = await fetchAdminCardsPageInternal(rawParams);
+    return { success: true, data: pageResult };
+  } catch (err) {
+    console.error('getAdminCardsPageAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر تحميل قائمة الكروت.') };
+  }
+}
+
+function sanitizeCsvCell(raw: string): string {
+  const val = raw.replace(/\r?\n/g, ' ');
+  const safe = /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+export async function exportAdminCardsCsvAction(
+  rawParams?: Partial<AdminCardsQueryState>
+): Promise<{ success: boolean; csv?: string; count?: number; error?: string }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  try {
+    const query: AdminCardsQueryState = {
+      ...DEFAULT_ADMIN_CARDS_QUERY,
+      ...(rawParams || {}),
+      page: 1,
+      pageSize: 100,
+    };
+
+    const { data: rpcRaw, error: rpcErr } = await supabaseAdmin.rpc('get_admin_cards_page', {
+      p_view: query.view,
+      p_q: query.q,
+      p_status: query.status,
+      p_product: query.product,
+      p_batch: query.batch,
+      p_free_only: Boolean(query.freeOnly),
+      p_sort: query.sort,
+      p_dir: query.dir,
+      p_page: 1,
+      p_page_size: 100,
+    });
+
+    let rows: AdminCardSummary[] = [];
+    if (!rpcErr && rpcRaw && typeof rpcRaw === 'object') {
+      const firstPage = ((rpcRaw as Record<string, unknown>).items || []) as AdminCardSummary[];
+      rows = [...firstPage];
+      const total = Math.min(5000, Number((rpcRaw as Record<string, unknown>).total_count) || 0);
+      const pagesNeeded = Math.ceil(total / 100);
+      for (let p = 2; p <= pagesNeeded; p++) {
+        const nextRes = await supabaseAdmin.rpc('get_admin_cards_page', {
+          p_view: query.view,
+          p_q: query.q,
+          p_status: query.status,
+          p_product: query.product,
+          p_batch: query.batch,
+          p_free_only: Boolean(query.freeOnly),
+          p_sort: query.sort,
+          p_dir: query.dir,
+          p_page: p,
+          p_page_size: 100,
+        });
+        if (nextRes.data && typeof nextRes.data === 'object') {
+          const nextItems = ((nextRes.data as Record<string, unknown>).items ||
+            []) as AdminCardSummary[];
+          rows.push(...nextItems);
+        }
+      }
+    } else {
+      const { data: cards } = await supabaseAdmin
+        .from('cards')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(5000);
+      const { data: bcs } = await supabaseAdmin.from('business_cards').select('*').limit(5000);
+      const bcMap = new Map((bcs || []).map((b) => [b.card_id, b as BusinessCard]));
+      const pool = ((cards || []) as Card[])
+        .filter((c) => (query.view === 'trash' ? Boolean(c.deleted_at) : !c.deleted_at))
+        .map((c) => ({ ...c, business_card: bcMap.get(c.id) || null }));
+      rows = filterAndSortAdminCards(pool, query);
+    }
+
+    const origin =
+      process.env.NEXT_PUBLIC_APP_URL || 'https://cards-platform.abdallahelzamly2030.workers.dev';
+    const headers = ['Code', 'Product', 'Status', 'OwnerOrLabel', 'Batch', 'PublicLink', 'CreatedAt'];
+    const csvLines = [
+      headers.join(','),
+      ...rows.map((c) =>
+        [
+          c.code,
+          c.product,
+          c.status,
+          c.business_card?.full_name || c.target_url || '',
+          c.batch_name || '',
+          `${origin}/q/${c.code}`,
+          c.created_at,
+        ]
+          .map((cell) => sanitizeCsvCell(String(cell)))
+          .join(',')
+      ),
+    ];
+
+    return {
+      success: true,
+      csv: `\uFEFF${csvLines.join('\n')}`,
+      count: rows.length,
+    };
+  } catch (err) {
+    console.error('exportAdminCardsCsvAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر تصدير ملف CSV.') };
+  }
+}
+
+export async function softDeleteCardsAction(
+  cardIds: string[],
+  reason?: string
+): Promise<{
+  success: boolean;
+  error?: string;
+  deletedCount?: number;
+  deletedIds?: string[];
+  codes?: string[];
+}> {
+  const adminUser = await getAdminUser();
+  if (!adminUser || !adminUser.email) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  const cleanIds = normalizeCardIds(cardIds);
+  if (cleanIds.length === 0) {
+    return { success: false, error: 'لم يتم تحديد كروت صالحة للحذف.' };
+  }
+
+  try {
+    const { data: targetRows, error: lookupErr } = await supabaseAdmin
+      .from('cards')
+      .select('*')
+      .in('id', cleanIds);
+
+    if (lookupErr) throw lookupErr;
+
+    const activeTargets = ((targetRows || []) as Card[]).filter((c) => !c.deleted_at);
+    if (activeTargets.length === 0) {
+      return { success: false, error: 'الكروت المحددة غير موجودة أو محذوفة بالفعل.' };
+    }
+
+    const activeIds = activeTargets.map((c) => c.id);
+    const codes = activeTargets.map((c) => c.code);
+    const nowIso = new Date().toISOString();
+
+    const { error: updateErr } = await supabaseAdmin
+      .from('cards')
+      .update({
+        deleted_at: nowIso,
+        deleted_by: adminUser.id,
+      })
+      .in('id', activeIds);
+
+    if (updateErr) {
+      if (isMissingSchemaError(updateErr)) {
+        return {
+          success: false,
+          error:
+            'قاعدة البيانات تحتاج تشغيل ملف الهجرة supabase/migrations/20261202_admin_soft_delete_and_audit.sql لتفعيل سلة المحذوفات وسجل التدقيق.',
+        };
+      }
+      throw updateErr;
+    }
+
+    const { data: bcRows } = await supabaseAdmin
+      .from('business_cards')
+      .select('slug')
+      .in('card_id', activeIds);
+
+    await writeAdminAuditLog({
+      actorId: adminUser.id,
+      actorEmail: adminUser.email,
+      action: activeIds.length > 1 ? 'card.bulk_soft_delete' : 'card.soft_delete',
+      targetIds: activeIds,
+      metadata: {
+        codes,
+        reason: (reason || '').trim().slice(0, 200) || null,
+        had_owners: activeTargets.filter((c) => Boolean(c.owner_id)).length,
+      },
+    });
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard');
+    for (const code of codes) {
+      revalidatePath(`/q/${code}`);
+    }
+    for (const bc of (bcRows || []) as Array<{ slug: string }>) {
+      if (bc.slug) revalidatePath(`/c/${bc.slug}`);
+    }
+
+    return {
+      success: true,
+      deletedCount: activeIds.length,
+      deletedIds: activeIds,
+      codes,
+    };
+  } catch (err: unknown) {
+    console.error('softDeleteCardsAction error:', err);
+    if (isMissingSchemaError(err)) {
+      return {
+        success: false,
+        error:
+          'قاعدة البيانات تحتاج تشغيل ملف الهجرة supabase/migrations/20261202_admin_soft_delete_and_audit.sql أولاً.',
+      };
+    }
+    return { success: false, error: getErrMsg(err, 'تعذر نقل الكروت لسلة المحذوفات.') };
+  }
+}
+
+export async function restoreCardsAction(
+  cardIds: string[]
+): Promise<{ success: boolean; error?: string; restoredCount?: number }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser || !adminUser.email) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  const cleanIds = normalizeCardIds(cardIds);
+  if (cleanIds.length === 0) {
+    return { success: false, error: 'لم يتم تحديد كروت صالحة للاستعادة.' };
+  }
+
+  try {
+    const { data: targetRows, error: lookupErr } = await supabaseAdmin
+      .from('cards')
+      .select('*')
+      .in('id', cleanIds);
+
+    if (lookupErr) throw lookupErr;
+
+    const trashedTargets = ((targetRows || []) as Card[]).filter((c) => Boolean(c.deleted_at));
+    if (trashedTargets.length === 0) {
+      return { success: false, error: 'لا توجد كروت محذوفة ضمن التحديد للاستعادة.' };
+    }
+
+    const restoreIds = trashedTargets.map((c) => c.id);
+    const codes = trashedTargets.map((c) => c.code);
+
+    const { error: restoreErr } = await supabaseAdmin
+      .from('cards')
+      .update({
+        deleted_at: null,
+        deleted_by: null,
+      })
+      .in('id', restoreIds);
+
+    if (restoreErr) {
+      if (isMissingSchemaError(restoreErr)) {
+        return {
+          success: false,
+          error:
+            'قاعدة البيانات تحتاج تشغيل ملف الهجرة supabase/migrations/20261202_admin_soft_delete_and_audit.sql.',
+        };
+      }
+      throw restoreErr;
+    }
+
+    const { data: bcRows } = await supabaseAdmin
+      .from('business_cards')
+      .select('slug')
+      .in('card_id', restoreIds);
+
+    await writeAdminAuditLog({
+      actorId: adminUser.id,
+      actorEmail: adminUser.email,
+      action: restoreIds.length > 1 ? 'card.bulk_restore' : 'card.restore',
+      targetIds: restoreIds,
+      metadata: { codes },
+    });
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard');
+    for (const code of codes) {
+      revalidatePath(`/q/${code}`);
+    }
+    for (const bc of (bcRows || []) as Array<{ slug: string }>) {
+      if (bc.slug) revalidatePath(`/c/${bc.slug}`);
+    }
+
+    return { success: true, restoredCount: restoreIds.length };
+  } catch (err: unknown) {
+    console.error('restoreCardsAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر استعادة الكروت.') };
+  }
+}
+
+export async function permanentlyDeleteCardsAction(
+  cardIds: string[]
+): Promise<{ success: boolean; error?: string; purgedCount?: number }> {
+  const adminUser = await getAdminUser();
+  if (!adminUser || !adminUser.email) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  const cleanIds = normalizeCardIds(cardIds);
+  if (cleanIds.length === 0) {
+    return { success: false, error: 'لم يتم تحديد كروت صالحة للحذف النهائي.' };
+  }
+
+  try {
+    const { data: trashedRows, error: lookupErr } = await supabaseAdmin
+      .from('cards')
+      .select('*')
+      .in('id', cleanIds)
+      .not('deleted_at', 'is', null);
+
+    if (lookupErr) {
+      if (isMissingSchemaError(lookupErr)) {
+        return {
+          success: false,
+          error:
+            'قاعدة البيانات تحتاج تشغيل ملف الهجرة supabase/migrations/20261202_admin_soft_delete_and_audit.sql.',
+        };
+      }
+      throw lookupErr;
+    }
+
+    const purgeTargets = (trashedRows || []) as Card[];
+    if (purgeTargets.length === 0) {
+      return {
+        success: false,
+        error: 'الحذف النهائي مسموح فقط للكروت الموجودة في سلة المحذوفات.',
+      };
+    }
+
+    const purgeIds = purgeTargets.map((c) => c.id);
+    const codes = purgeTargets.map((c) => c.code);
+
+    const { data: bcRows } = await supabaseAdmin
+      .from('business_cards')
+      .select('slug')
+      .in('card_id', purgeIds);
+
+    await writeAdminAuditLog({
+      actorId: adminUser.id,
+      actorEmail: adminUser.email,
+      action: purgeIds.length > 1 ? 'card.bulk_permanent_delete' : 'card.permanent_delete',
+      targetIds: purgeIds,
+      metadata: {
+        codes,
+        products: purgeTargets.map((c) => c.product),
+        had_owners: purgeTargets.filter((c) => Boolean(c.owner_id)).length,
+      },
+    });
+
+    const { error: deleteErr } = await supabaseAdmin
+      .from('cards')
+      .delete()
+      .in('id', purgeIds)
+      .not('deleted_at', 'is', null);
+
+    if (deleteErr) throw deleteErr;
+
+    revalidateAdminDashboardRoutes();
+    revalidatePath('/dashboard');
+    for (const code of codes) {
+      revalidatePath(`/q/${code}`);
+    }
+    for (const bc of (bcRows || []) as Array<{ slug: string }>) {
+      if (bc.slug) revalidatePath(`/c/${bc.slug}`);
+    }
+
+    return { success: true, purgedCount: purgeIds.length };
+  } catch (err: unknown) {
+    console.error('permanentlyDeleteCardsAction error:', err);
+    return { success: false, error: getErrMsg(err, 'تعذر الحذف النهائي للكروت.') };
+  }
+}
+
+export async function getAdminDashboardData(
+  initialQuery?: Partial<AdminCardsQueryState>
+): Promise<{
+  isAdmin: boolean;
+  adminEmail: string;
+  initialCardsPage: AdminCardsPageResult;
+  initialAnalytics: AdminCommandCenterAnalytics;
+  batches: string[];
+  companies: Company[];
+  companyCardCounts: Record<string, number>;
+  loyaltyPrograms: AdminLoyaltyProgramSummary[];
+  cardOrderRequests: AdminCardOrderRequestSummary[];
+  auditLogs: AdminAuditLogEntry[];
+  stats: AdminPlatformStats;
+  schemaReady: AdminSchemaReadiness;
+}> {
+  const days = parseAnalyticsRangeDays(initialQuery?.days ?? 30);
+  const emptyStats: AdminPlatformStats = {
+    totalLoyaltyPrograms: 0,
+    activeLoyaltyPrograms: 0,
+    totalLoyaltyMembers: 0,
+    totalLoyaltyVisits: 0,
+    todayLoyaltyVisits: 0,
+    totalLoyaltyRedemptions: 0,
+    totalCompanies: 0,
+    totalFleetCards: 0,
+    totalIndividualCards: 0,
+    totalReviewCards: 0,
+    totalLoyaltyCards: 0,
+    totalCards: 0,
+    totalScans: 0,
+    totalLeads: 0,
+    freeProfilesCreated: 0,
+    cardOrderRequests: 0,
+    convertedFreeProfiles: 0,
+    freeToCardConversionRate: 0,
+    cardOrdersTableReady: true,
+  };
+  const emptyPage: AdminCardsPageResult = {
+    items: [],
+    totalCount: 0,
+    activeTotalCount: 0,
+    trashedTotalCount: 0,
+    page: 1,
+    pageSize: 25,
+    totalPages: 1,
+    batches: [],
+  };
+  const defaultSchema: AdminSchemaReadiness = {
+    softDelete: false,
+    auditLog: false,
+    analyticsRpc: false,
+  };
+
+  const adminUser = await getAdminUser();
+  if (!adminUser) {
+    return {
+      isAdmin: false,
+      adminEmail: '',
+      initialCardsPage: emptyPage,
+      initialAnalytics: buildEmptyAnalytics(days),
+      batches: [],
+      companies: [],
+      companyCardCounts: {},
+      loyaltyPrograms: [],
+      cardOrderRequests: [],
+      auditLogs: [],
+      stats: emptyStats,
+      schemaReady: defaultSchema,
+    };
+  }
+
+  try {
+    const mergedQuery: AdminCardsQueryState = {
+      ...DEFAULT_ADMIN_CARDS_QUERY,
+      ...(initialQuery || {}),
+      days,
+    };
+
+    const [
+      analyticsResult,
+      pageWrap,
+      softDeleteProbe,
+      auditLogsRes,
+      { data: companies },
+      { data: rawPrograms },
+      { data: loyaltyMembers },
+      { data: loyaltyVisits },
+      { data: loyaltyVouchers },
+      leadsCountRes,
+      cardsSummaryRes,
+    ] = await Promise.all([
+      readAdminAnalyticsCached(days),
+      fetchAdminCardsPageInternal(mergedQuery),
+      supabaseAdmin.from('cards').select('deleted_at').limit(1),
+      supabaseAdmin
+        .from('admin_audit_logs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(30),
+      supabaseAdmin.from('companies').select('*').order('created_at', { ascending: false }),
+      supabaseAdmin
+        .from('loyalty_programs')
+        .select(
+          'id, owner_id, slug, business_name, primary_color, stamps_required, min_bill_egp, reward_title, reward_terms, cooldown_hours, daily_pin_display, pin_rotated_at, is_active, created_at'
+        )
+        .order('created_at', { ascending: false }),
+      supabaseAdmin.from('loyalty_members').select('program_id'),
+      supabaseAdmin.from('loyalty_visits').select('program_id, created_at'),
+      supabaseAdmin.from('loyalty_vouchers').select('program_id, status'),
+      supabaseAdmin.from('card_leads').select('id', { count: 'exact', head: true }),
+      supabaseAdmin.from('cards').select('product, batch_name, target_url').limit(10000),
+    ]);
+
+    // Fetch full lightweight card set for exact Phase 0 free-profile count (safe if >500 cards or column unmigrated)
+    let allFreeCountCards: Array<{ id: string; batch_name: string | null; is_free_profile?: boolean | null }> = [];
+    const cardsCountAttempt = await supabaseAdmin
+      .from('cards')
+      .select('id, batch_name, is_free_profile');
+    if (
+      cardsCountAttempt.error &&
+      (cardsCountAttempt.error.code === '42703' ||
+        cardsCountAttempt.error.code === 'PGRST204' ||
+        cardsCountAttempt.error.message?.includes('is_free_profile'))
+    ) {
+      const cardsCountFallback = await supabaseAdmin.from('cards').select('id, batch_name');
+      allFreeCountCards = (cardsCountFallback.data || []) as Array<{
+        id: string;
+        batch_name: string | null;
+      }>;
+    } else {
+      allFreeCountCards = (cardsCountAttempt.data || []) as Array<{
+        id: string;
+        batch_name: string | null;
+        is_free_profile?: boolean | null;
+      }>;
+    }
+
+    const freeBcSocialsByCardId = new Map<string, ReturnType<typeof parseSocialLinks>>();
+    if (allFreeCountCards.length > 0) {
+      const { data: freeBcs } = await supabaseAdmin
+        .from('business_cards')
+        .select('card_id, social_links')
+        .in('card_id', allFreeCountCards.map((c) => c.id));
+      for (const bc of freeBcs || []) {
+        freeBcSocialsByCardId.set(bc.card_id, parseSocialLinks(bc.social_links));
+      }
+    }
+
+    // Fetch card_order_requests safely (graceful fallback if migration pending)
+    let cardOrderRequestsList: AdminCardOrderRequestSummary[] = [];
+    let cardOrdersTableReady = true;
+    try {
+      const { data: orderRows, error: orderErr } = await supabaseAdmin
+        .from('card_order_requests')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200);
+
+      if (orderErr) {
+        if (
+          orderErr.code === '42P01' ||
+          orderErr.code === 'PGRST205' ||
+          orderErr.message?.includes('card_order_requests')
+        ) {
+          cardOrdersTableReady = false;
+        } else {
+          console.error('getAdminDashboardData card_order_requests error:', orderErr);
+        }
+      } else if (orderRows) {
+        cardOrderRequestsList = orderRows as AdminCardOrderRequestSummary[];
+      }
+    } catch {
+      cardOrdersTableReady = false;
+    }
+
+    const schemaReady: AdminSchemaReadiness = {
+      softDelete: !softDeleteProbe.error,
+      auditLog: !auditLogsRes.error,
+      analyticsRpc: analyticsResult.rpcReady,
+    };
+    const auditLogs = schemaReady.auditLog
+      ? ((auditLogsRes.data || []) as AdminAuditLogEntry[])
+      : [];
+
+    const typedPrograms = (rawPrograms || []) as Array<
+      Omit<
+        AdminLoyaltyProgramSummary,
+        | 'owner_email'
+        | 'members_count'
+        | 'visits_count'
+        | 'today_visits_count'
+        | 'redeemed_vouchers_count'
+        | 'active_vouchers_count'
+        | 'linked_cards_count'
+      >
+    >;
+
+    const emailByUserId = new Map<string, string>();
+    const neededOwnerIds = new Set(typedPrograms.map((p) => p.owner_id).filter(Boolean));
+    if (neededOwnerIds.size > 0) {
+      try {
+        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+        for (const u of usersData?.users || []) {
+          if (u.id && u.email && neededOwnerIds.has(u.id)) {
+            emailByUserId.set(u.id, u.email);
+          }
+        }
+      } catch (usersErr) {
+        console.error('getAdminDashboardData listUsers fallback:', usersErr);
+      }
+    }
+
+    const typedCompanies = (companies || []) as Company[];
+    const companyBatchSet = new Set(
+      typedCompanies.map((c) => c.batch_name).filter(Boolean) as string[]
+    );
+
+    const lightCards = (cardsSummaryRes.data || []) as Array<{
+      product: CardProduct;
+      batch_name: string | null;
+      target_url: string | null;
+    }>;
+
+    const companyCardCounts: Record<string, number> = {};
+    let totalFleetCards = 0;
+    let totalIndividualCards = 0;
+    let totalReviewCards = 0;
+    let totalLoyaltyCards = 0;
+
+    for (const c of lightCards) {
+      if (c.batch_name) {
+        companyCardCounts[c.batch_name] = (companyCardCounts[c.batch_name] || 0) + 1;
+      }
+      if (c.product === 'loyalty') {
+        totalLoyaltyCards++;
+      } else if (c.product === 'review') {
+        totalReviewCards++;
+      } else if (
+        (c.batch_name && companyBatchSet.has(c.batch_name)) ||
+        (c.batch_name && (c.batch_name.startsWith('CORP-') || c.batch_name.startsWith('ORG-')))
+      ) {
+        totalFleetCards++;
+      } else {
+        totalIndividualCards++;
+      }
+    }
+
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const startOfTodayMs = startOfToday.getTime();
+
+    const membersByProg = new Map<string, number>();
+    for (const m of loyaltyMembers || []) {
+      membersByProg.set(m.program_id, (membersByProg.get(m.program_id) || 0) + 1);
+    }
+
+    const visitsByProg = new Map<string, number>();
+    const todayVisitsByProg = new Map<string, number>();
+    let totalTodayVisits = 0;
+    for (const v of loyaltyVisits || []) {
+      visitsByProg.set(v.program_id, (visitsByProg.get(v.program_id) || 0) + 1);
+      if (new Date(v.created_at).getTime() >= startOfTodayMs) {
+        todayVisitsByProg.set(v.program_id, (todayVisitsByProg.get(v.program_id) || 0) + 1);
+        totalTodayVisits++;
+      }
+    }
+
+    const redeemedByProg = new Map<string, number>();
+    const activeVouchersByProg = new Map<string, number>();
+    let totalRedeemed = 0;
+    for (const v of loyaltyVouchers || []) {
+      if (v.status === 'redeemed') {
+        redeemedByProg.set(v.program_id, (redeemedByProg.get(v.program_id) || 0) + 1);
+        totalRedeemed++;
+      } else if (v.status === 'active') {
+        activeVouchersByProg.set(v.program_id, (activeVouchersByProg.get(v.program_id) || 0) + 1);
+      }
+    }
+
+    const loyaltyPrograms: AdminLoyaltyProgramSummary[] = typedPrograms.map((p) => {
+      const expectedBatch = `LOYALTY-${p.slug.toUpperCase().slice(0, 20)}`;
+      const linkedCardsCount = lightCards.filter(
+        (c) =>
+          c.product === 'loyalty' &&
+          (c.target_url === `/l/${p.slug}` || c.batch_name === expectedBatch)
+      ).length;
+
+      return {
+        ...p,
+        owner_email: emailByUserId.get(p.owner_id) || null,
+        members_count: membersByProg.get(p.id) || 0,
+        visits_count: visitsByProg.get(p.id) || 0,
+        today_visits_count: todayVisitsByProg.get(p.id) || 0,
+        redeemed_vouchers_count: redeemedByProg.get(p.id) || 0,
+        active_vouchers_count: activeVouchersByProg.get(p.id) || 0,
+        linked_cards_count: linkedCardsCount,
+      };
+    });
+
+    const freeConversion = computeFreeProfileConversionMetrics({
+      cards: allFreeCountCards.map((c) => ({
+        id: c.id,
+        batch_name: c.batch_name,
+        is_free_profile: c.is_free_profile,
+        socialLinks: freeBcSocialsByCardId.get(c.id),
+      })),
+      orderRequests: cardOrderRequestsList,
+    });
+
+    const stats: AdminPlatformStats = {
+      totalLoyaltyPrograms: loyaltyPrograms.length,
+      activeLoyaltyPrograms: loyaltyPrograms.filter((p) => p.is_active).length,
+      totalLoyaltyMembers: (loyaltyMembers || []).length,
+      totalLoyaltyVisits: (loyaltyVisits || []).length,
+      todayLoyaltyVisits: totalTodayVisits,
+      totalLoyaltyRedemptions: totalRedeemed,
+      totalCompanies: typedCompanies.length,
+      totalFleetCards,
+      totalIndividualCards,
+      totalReviewCards,
+      totalLoyaltyCards,
+      totalCards: analyticsResult.data.kpis.totalCards.current,
+      totalScans:
+        analyticsResult.data.kpis.scans.allTime ?? analyticsResult.data.kpis.scans.current,
+      totalLeads: leadsCountRes.count ?? 0,
+      freeProfilesCreated: freeConversion.freeProfilesCreated,
+      cardOrderRequests: freeConversion.cardOrderRequests,
+      convertedFreeProfiles: freeConversion.convertedFreeProfiles,
+      freeToCardConversionRate: freeConversion.conversionRate,
+      cardOrdersTableReady,
+    };
 
     return {
       isAdmin: true,
-      cards: enrichedCards,
-      batches,
-      companies: (companies || []) as Company[],
+      adminEmail: adminUser.email || '',
+      initialCardsPage: pageWrap.pageResult,
+      initialAnalytics: analyticsResult.data,
+      batches: pageWrap.pageResult.batches,
+      companies: typedCompanies,
+      companyCardCounts,
+      loyaltyPrograms,
+      cardOrderRequests: cardOrderRequestsList,
+      auditLogs,
+      stats,
+      schemaReady,
     };
   } catch (err) {
     console.error('getAdminDashboardData error:', err);
-    return { isAdmin: true, cards: [] as CardWithDetails[], batches: [] as string[], companies: [] as Company[] };
+    return {
+      isAdmin: true,
+      adminEmail: adminUser.email || '',
+      initialCardsPage: emptyPage,
+      initialAnalytics: buildEmptyAnalytics(days),
+      batches: [],
+      companies: [],
+      companyCardCounts: {},
+      loyaltyPrograms: [],
+      cardOrderRequests: [],
+      auditLogs: [],
+      stats: emptyStats,
+      schemaReady: defaultSchema,
+    };
   }
 }

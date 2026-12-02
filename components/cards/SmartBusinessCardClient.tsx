@@ -1,16 +1,37 @@
 'use client';
 
-import React, { Suspense, useState, useTransition } from 'react';
+import React, { Suspense, useCallback, useEffect, useState, useSyncExternalStore, useTransition } from 'react';
 import Link from 'next/link';
-import { BusinessCard, CardSurfaceTheme, parseSocialLinks } from '@/types/smart-cards';
-import { submitCardLeadAction } from '@/app/actions/leads';
 import { useSearchParams } from 'next/navigation';
+import {
+  BusinessCard,
+  CardDesignLayout,
+  CardSurfaceTheme,
+  PRIVACY_PRESET_FIELDS,
+  PrivacyPreset,
+  parseSocialLinks,
+} from '@/types/smart-cards';
+import { submitCardLeadAction } from '@/app/actions/leads';
+import { updateCardPrivacyAction } from '@/app/actions/dashboard';
+import { validateSafeExternalUrl } from '@/lib/url-safety';
+import { buildCompactVCard } from '@/lib/vcard-compact';
+import {
+  REVIEW_PLATFORM_LABELS_AR,
+  getActivePublicReviewLinks,
+} from '@/lib/multi-reviews';
+import { isGoogleReviewCard } from '@/lib/card-type';
+import CardPwaRegistrar from '@/components/cards/CardPwaRegistrar';
+import OrderCardModal from '@/components/cards/OrderCardModal';
+import ProfileQrCard from '@/components/cards/ProfileQrCard';
+import KuwiBrandedLoader from '@/components/ui/KuwiBrandedLoader';
 import {
   ArrowUpLeftIcon,
   CheckIcon,
   CloseIcon,
   CopyIcon,
+  CreditCardIcon,
   DownloadIcon,
+  EyeIcon,
   FacebookIcon,
   GitHubIcon,
   GlobeIcon,
@@ -21,6 +42,7 @@ import {
   PhoneIcon,
   QrCodeIcon,
   ShareIcon,
+  StarIcon,
   TelegramIcon,
   TikTokIcon,
   UserPlusIcon,
@@ -32,6 +54,32 @@ import {
 
 interface SmartBusinessCardClientProps {
   card: BusinessCard;
+  cardId?: string;
+  cardProduct?: string | null;
+  isOwner?: boolean;
+  isFreeProfile?: boolean;
+  isLost?: boolean;
+  isActivatedJustNow?: boolean;
+  leadSource?: string;
+  publishedArticles?: Array<{ slug: string; title: string; excerpt: string }>;
+}
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
+
+function subscribeOnlineStatus(callback: () => void): () => void {
+  window.addEventListener('online', callback);
+  window.addEventListener('offline', callback);
+  return () => {
+    window.removeEventListener('online', callback);
+    window.removeEventListener('offline', callback);
+  };
+}
+
+function subscribeNoop(): () => void {
+  return () => {};
 }
 
 function getWhatsAppUrl(raw: string | null | undefined): string | null {
@@ -67,90 +115,111 @@ const THEME_PALETTES: Record<
   }
 > = {
   obsidian: {
-    pageBg: 'bg-[#000000]',
-    cardBg: 'bg-[#181818]',
-    cardBorder: 'border-white/10',
-    tileBg: 'bg-[#272727]',
-    tileHover: 'hover:bg-[#313131]',
+    pageBg: 'kuwi-ambient-bg',
+    cardBg: 'bg-[#12121A]/90 backdrop-blur-2xl',
+    cardBorder: 'border-white/12',
+    tileBg: 'bg-white/[0.05]',
+    tileHover: 'hover:bg-white/[0.09] hover:border-[#7C3AED]/50',
     tileBorder: 'border-white/10',
     textPrimary: 'text-white',
-    textSecondary: 'text-neutral-300',
-    textMuted: 'text-neutral-400',
-    primaryBtnBg: 'bg-white hover:bg-neutral-200',
-    primaryBtnText: 'text-neutral-950',
-    badgeBg: 'bg-[#272727] border-white/10',
-    badgeText: 'text-neutral-300',
-    inputBg: 'bg-[#1F1F1F] border-white/10 text-white placeholder:text-neutral-500',
+    textSecondary: 'text-[#C8C8D6]',
+    textMuted: 'text-[#9A9AB0]',
+    primaryBtnBg: 'kuwi-cta-lime',
+    primaryBtnText: 'text-[#0B0B0F]',
+    badgeBg: 'bg-[#7C3AED]/20 border-[#7C3AED]/45',
+    badgeText: 'text-[#C8FF2E]',
+    inputBg: 'kuwi-input',
   },
   titanium: {
-    pageBg: 'bg-[#181818]',
-    cardBg: 'bg-[#1F1F1F]',
-    cardBorder: 'border-white/12',
-    tileBg: 'bg-[#272727]',
-    tileHover: 'hover:bg-[#313131]',
-    tileBorder: 'border-white/10',
+    pageBg: 'bg-[#0B0B0F]',
+    cardBg: 'bg-[#171922]/92 backdrop-blur-2xl',
+    cardBorder: 'border-white/15',
+    tileBg: 'bg-white/[0.06]',
+    tileHover: 'hover:bg-white/[0.11]',
+    tileBorder: 'border-white/12',
     textPrimary: 'text-white',
-    textSecondary: 'text-neutral-300',
-    textMuted: 'text-neutral-400',
+    textSecondary: 'text-[#C8C8D6]',
+    textMuted: 'text-[#9A9AB0]',
     primaryBtnBg: 'bg-white hover:bg-neutral-200',
-    primaryBtnText: 'text-neutral-950',
-    badgeBg: 'bg-[#272727] border-white/10',
-    badgeText: 'text-neutral-300',
-    inputBg: 'bg-[#181818] border-white/10 text-white placeholder:text-neutral-500',
+    primaryBtnText: 'text-[#0B0B0F]',
+    badgeBg: 'bg-white/10 border-white/15',
+    badgeText: 'text-[#C8C8D6]',
+    inputBg: 'kuwi-input',
   },
   pearl: {
-    pageBg: 'bg-[#F3F4F6]',
-    cardBg: 'bg-white',
+    pageBg: 'bg-[#EEF0F6]',
+    cardBg: 'bg-white/95 backdrop-blur-xl',
     cardBorder: 'border-neutral-200',
-    tileBg: 'bg-[#FAFAFA]',
+    tileBg: 'bg-[#F7F8FB]',
     tileHover: 'hover:bg-neutral-100',
     tileBorder: 'border-neutral-200',
-    textPrimary: 'text-neutral-950',
+    textPrimary: 'text-[#0B0B0F]',
     textSecondary: 'text-neutral-700',
-    textMuted: 'text-neutral-500',
-    primaryBtnBg: 'bg-[#181818] hover:bg-neutral-800',
+    textMuted: 'text-neutral-600',
+    primaryBtnBg: 'kuwi-cta-violet',
     primaryBtnText: 'text-white',
     badgeBg: 'bg-neutral-100 border-neutral-200',
-    badgeText: 'text-neutral-700',
-    inputBg: 'bg-white border-neutral-200 text-neutral-950 placeholder:text-neutral-400',
+    badgeText: 'text-neutral-800',
+    inputBg: 'bg-white border-neutral-300 text-[#0B0B0F] placeholder:text-neutral-500 rounded-2xl',
   },
   emerald: {
-    pageBg: 'bg-[#000000]',
-    cardBg: 'bg-[#181818]',
-    cardBorder: 'border-emerald-500/20',
-    tileBg: 'bg-[#272727]',
-    tileHover: 'hover:bg-[#313131]',
-    tileBorder: 'border-white/10',
+    pageBg: 'bg-[#0B0B0F]',
+    cardBg: 'bg-[#0E1915]/92 backdrop-blur-2xl',
+    cardBorder: 'border-emerald-400/25',
+    tileBg: 'bg-emerald-950/45',
+    tileHover: 'hover:bg-emerald-950/75',
+    tileBorder: 'border-emerald-400/20',
     textPrimary: 'text-white',
-    textSecondary: 'text-neutral-300',
-    textMuted: 'text-emerald-400',
-    primaryBtnBg: 'bg-emerald-500 hover:bg-emerald-400',
-    primaryBtnText: 'text-neutral-950',
-    badgeBg: 'bg-emerald-500/10 border-emerald-500/25',
+    textSecondary: 'text-emerald-100',
+    textMuted: 'text-emerald-300',
+    primaryBtnBg: 'bg-emerald-400 hover:bg-emerald-300',
+    primaryBtnText: 'text-[#0B0B0F]',
+    badgeBg: 'bg-emerald-500/15 border-emerald-400/35',
     badgeText: 'text-emerald-300',
-    inputBg: 'bg-[#1F1F1F] border-white/10 text-white placeholder:text-neutral-500',
+    inputBg: 'kuwi-input',
   },
   amber: {
-    pageBg: 'bg-[#131209]',
-    cardBg: 'bg-[#1F1F1F]',
-    cardBorder: 'border-amber-500/20',
-    tileBg: 'bg-[#272727]',
-    tileHover: 'hover:bg-[#313131]',
-    tileBorder: 'border-white/10',
+    pageBg: 'bg-[#0B0B0F]',
+    cardBg: 'bg-[#18140C]/92 backdrop-blur-2xl',
+    cardBorder: 'border-amber-400/25',
+    tileBg: 'bg-amber-950/35',
+    tileHover: 'hover:bg-amber-950/60',
+    tileBorder: 'border-amber-400/20',
     textPrimary: 'text-white',
-    textSecondary: 'text-neutral-300',
-    textMuted: 'text-amber-400',
+    textSecondary: 'text-amber-100',
+    textMuted: 'text-amber-300',
     primaryBtnBg: 'bg-amber-400 hover:bg-amber-300',
-    primaryBtnText: 'text-neutral-950',
-    badgeBg: 'bg-amber-500/10 border-amber-500/25',
+    primaryBtnText: 'text-[#0B0B0F]',
+    badgeBg: 'bg-amber-500/15 border-amber-400/35',
     badgeText: 'text-amber-300',
-    inputBg: 'bg-[#181818] border-white/10 text-white placeholder:text-neutral-500',
+    inputBg: 'kuwi-input',
   },
 };
 
-function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
+const QUICK_PRIVACY_TOGGLES: Array<{ key: string; label: string }> = [
+  { key: 'phone', label: 'الموبايل' },
+  { key: 'whatsapp', label: 'واتساب' },
+  { key: 'email', label: 'الإيميل' },
+  { key: 'linkedin', label: 'LinkedIn' },
+  { key: 'instagram', label: 'Instagram' },
+  { key: 'facebook', label: 'Facebook' },
+  { key: 'vodafone_cash', label: 'فودافون كاش' },
+  { key: 'instapay', label: 'InstaPay' },
+];
+
+function SmartBusinessCardInner({
+  card,
+  cardId,
+  cardProduct = 'business',
+  isOwner = false,
+  isFreeProfile = false,
+  isLost: isLostProp = false,
+  isActivatedJustNow = false,
+  leadSource = 'direct',
+  publishedArticles = [],
+}: SmartBusinessCardClientProps) {
   const searchParams = useSearchParams();
-  const isLost = searchParams.get('lost') === 'true';
+  const isLost = Boolean(isLostProp) || searchParams.get('lost') === 'true';
 
   const socials = parseSocialLinks(card.social_links);
   const themeKey: CardSurfaceTheme =
@@ -158,9 +227,29 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
       ? socials.surface_theme
       : 'obsidian';
   const palette = THEME_PALETTES[themeKey];
+  const designLayout: CardDesignLayout = socials.design_layout || 'classic';
+  const isExecutiveLayout = designLayout === 'executive';
+  const isSplitGlassLayout = designLayout === 'split_glass';
+  const isCompactBioLayout = designLayout === 'compact_bio';
+  const isCreatorGridLayout = designLayout === 'creator_grid';
+
+  // Instant live privacy state for owner bar
+  const [visibleFields, setVisibleFields] = useState<Record<string, boolean>>({
+    ...PRIVACY_PRESET_FIELDS.full,
+    ...(socials.visible_fields || {}),
+  });
+  const [privacyPreset, setPrivacyPreset] = useState<PrivacyPreset>(
+    socials.privacy_preset || 'full'
+  );
+  const [privacyModeActive, setPrivacyModeActive] = useState<boolean>(
+    Boolean(socials.privacy_mode_active)
+  );
+  const [privacyDrawerOpen, setPrivacyDrawerOpen] = useState(false);
+  const [privacySaving, setPrivacySaving] = useState(false);
 
   const [visitorName, setVisitorName] = useState('');
   const [visitorPhone, setVisitorPhone] = useState('');
+  const [visitorEmail, setVisitorEmail] = useState('');
   const [visitorNote, setVisitorNote] = useState('');
   const [hpField, setHpField] = useState('');
   const [leadOpen, setLeadOpen] = useState(false);
@@ -168,10 +257,147 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [orderModalOpen, setOrderModalOpen] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [offlineReady, setOfflineReady] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [showIosInstallTip, setShowIosInstallTip] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  const visibleFields = socials.visible_fields || {};
+  const isOffline = useSyncExternalStore(
+    subscribeOnlineStatus,
+    () => !navigator.onLine,
+    () => false
+  );
+
+  const isStandalone = useSyncExternalStore(
+    subscribeNoop,
+    () =>
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone),
+    () => false
+  );
+
+  const isIOS = useSyncExternalStore(
+    subscribeNoop,
+    () => /iPad|iPhone|iPod/.test(navigator.userAgent) && !('MSStream' in window),
+    () => false
+  );
+
+  useEffect(() => {
+    const handleBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const handleAppInstalled = () => {
+      setInstallPrompt(null);
+      setShowIosInstallTip(false);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (installPrompt) {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+      return;
+    }
+    if (isIOS) {
+      setShowIosInstallTip((prev) => !prev);
+    }
+  };
+
+  const handleCardCached = useCallback(() => {
+    setOfflineReady(true);
+  }, []);
+
+  const trackChannelEvent = (
+    eventType:
+      | 'call'
+      | 'whatsapp'
+      | 'linkedin'
+      | 'instagram'
+      | 'facebook'
+      | 'save_contact'
+      | 'email'
+      | 'website'
+      | 'google_review'
+      | 'other'
+  ) => {
+    if (isOwner || !cardId || typeof navigator === 'undefined') return;
+    try {
+      const payload = JSON.stringify({ cardId, eventType, source: leadSource });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(
+          '/api/card-event',
+          new Blob([payload], { type: 'application/json' })
+        );
+      } else {
+        void fetch('/api/card-event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
+          keepalive: true,
+        });
+      }
+    } catch {
+      // Non-blocking telemetry
+    }
+  };
+
+  const persistPrivacyInstant = async (
+    nextFields: Record<string, boolean>,
+    nextPreset: PrivacyPreset,
+    nextActive: boolean
+  ) => {
+    if (!isOwner || !cardId) return;
+    setPrivacySaving(true);
+    try {
+      await updateCardPrivacyAction(cardId, {
+        visibleFields: nextFields,
+        preset: nextPreset,
+        privacyModeActive: nextActive,
+      });
+    } finally {
+      setPrivacySaving(false);
+    }
+  };
+
+  const handlePresetSwitch = (preset: PrivacyPreset) => {
+    const nextFields = { ...PRIVACY_PRESET_FIELDS[preset] };
+    const nextActive = preset !== 'full';
+    setPrivacyPreset(preset);
+    setPrivacyModeActive(nextActive);
+    setVisibleFields(nextFields);
+    void persistPrivacyInstant(nextFields, preset, nextActive);
+  };
+
+  const handleTogglePrivacyMaster = () => {
+    if (privacyModeActive) {
+      handlePresetSwitch('full');
+    } else {
+      handlePresetSwitch('work');
+    }
+  };
+
+  const handleToggleSingleField = (key: string) => {
+    const nextFields = {
+      ...visibleFields,
+      [key]: visibleFields[key] === false,
+    };
+    setVisibleFields(nextFields);
+    void persistPrivacyInstant(nextFields, privacyPreset, true);
+  };
+
   const isFieldVisible = (key: string) => visibleFields[key] !== false;
 
   const phone1 = card.phone && isFieldVisible('phone') ? card.phone : null;
@@ -179,6 +405,22 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
   const whatsappUrl = isFieldVisible('whatsapp')
     ? getWhatsAppUrl(card.whatsapp || card.phone)
     : null;
+  const emailVisible = Boolean(card.email && isFieldVisible('email'));
+  const contactTileCount =
+    (phone1 ? 1 : 0) + (whatsappUrl ? 1 : 0) + (phone2 ? 1 : 0) + (emailVisible ? 1 : 0);
+  const emailSpansFull = emailVisible && contactTileCount % 2 === 1;
+
+  const allowGoogleReview = isGoogleReviewCard(cardProduct);
+  const rawGoogleReview = allowGoogleReview
+    ? card.google_review_url || socials.google_review_url
+    : null;
+  const safeGoogleReview = rawGoogleReview
+    ? validateSafeExternalUrl(String(rawGoogleReview))
+    : null;
+  const googleReviewUrl =
+    allowGoogleReview && safeGoogleReview?.ok && isFieldVisible('google_review_url')
+      ? safeGoogleReview.url
+      : null;
 
   const profileUrl =
     typeof window !== 'undefined'
@@ -212,11 +454,22 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     setErrorMsg(null);
     if (!visitorName.trim() || !visitorPhone.trim()) return;
 
+    if (isOffline) {
+      setErrorMsg(
+        'أنت حالياً بدون إنترنت — يمكنك حفظ جهة الاتصال أو الاتصال مباشرة.'
+      );
+      return;
+    }
+
     const formData = new FormData();
     formData.set('business_card_id', card.id);
     formData.set('visitor_name', visitorName);
     formData.set('visitor_phone', visitorPhone);
+    if (visitorEmail.trim()) {
+      formData.set('visitor_email', visitorEmail.trim());
+    }
     formData.set('visitor_note', visitorNote);
+    formData.set('source', leadSource);
     formData.set('b_check', hpField);
 
     startTransition(async () => {
@@ -227,6 +480,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
         setLeadSuccess(true);
         setVisitorName('');
         setVisitorPhone('');
+        setVisitorEmail('');
         setVisitorNote('');
         setHpField('');
       }
@@ -236,6 +490,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
   const socialItems = [
     {
       key: 'linkedin',
+      eventType: 'linkedin' as const,
       label: 'لينكدإن',
       sub: 'LinkedIn',
       url: socials.linkedin,
@@ -243,6 +498,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
     {
       key: 'instagram',
+      eventType: 'instagram' as const,
       label: 'إنستجرام',
       sub: 'Instagram',
       url: socials.instagram,
@@ -250,6 +506,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
     {
       key: 'facebook',
+      eventType: 'facebook' as const,
       label: 'فيسبوك',
       sub: 'Facebook',
       url: socials.facebook,
@@ -257,6 +514,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
     {
       key: 'tiktok',
+      eventType: 'other' as const,
       label: 'تيك توك',
       sub: 'TikTok',
       url: socials.tiktok,
@@ -264,6 +522,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
     {
       key: 'telegram',
+      eventType: 'other' as const,
       label: 'تيليجرام',
       sub: 'Telegram',
       url: socials.telegram,
@@ -271,6 +530,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
     {
       key: 'x',
+      eventType: 'other' as const,
       label: 'منصة إكس',
       sub: 'X',
       url: socials.x,
@@ -278,6 +538,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
     {
       key: 'youtube',
+      eventType: 'other' as const,
       label: 'يوتيوب',
       sub: 'YouTube',
       url: socials.youtube,
@@ -285,6 +546,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
     {
       key: 'github',
+      eventType: 'other' as const,
       label: 'جيت هاب',
       sub: 'GitHub',
       url: socials.github,
@@ -292,6 +554,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
     {
       key: 'website',
+      eventType: 'website' as const,
       label: 'الموقع الإلكتروني',
       sub: 'Website',
       url: card.website || undefined,
@@ -299,6 +562,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
     {
       key: 'location_url',
+      eventType: 'other' as const,
       label: 'الموقع على الخريطة',
       sub: 'Google Maps',
       url: socials.location_url,
@@ -306,6 +570,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
     {
       key: 'custom_link_url',
+      eventType: 'other' as const,
       label: socials.custom_link_title || 'معرض الأعمال / السيرة الذاتية',
       sub: 'Portfolio',
       url: socials.custom_link_url,
@@ -313,29 +578,226 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
     },
   ].filter((item) => Boolean(item.url) && isFieldVisible(item.key));
 
+  const handleSaveContactClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    trackChannelEvent('save_contact');
+    if (!isOffline) return;
+
+    e.preventDefault();
+    const compact = buildCompactVCard({
+      fullName: card.full_name,
+      phone: phone1 || (isFieldVisible('whatsapp') ? card.whatsapp : null) || phone2,
+      company: card.company,
+      jobTitle: card.job_title,
+      email: emailVisible ? card.email : null,
+      profileUrl,
+    });
+    const blob = new Blob([compact.vcard], { type: 'text/vcard;charset=utf-8' });
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = `${card.slug}.vcf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(blobUrl);
+  };
+
   return (
     <div
-      className={`min-h-screen ${palette.pageBg} flex flex-col items-center justify-start sm:justify-center py-4 px-3 sm:p-6 font-sans antialiased`}
+      className={`min-h-screen ${palette.pageBg} flex flex-col items-center justify-start pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] px-3 sm:p-6 font-sans antialiased gap-3`}
       dir="rtl"
     >
-      {/* Outer Card: rounded-3xl (24px), p-6 (24px) */}
+      <CardPwaRegistrar
+        slug={card.slug}
+        avatarUrl={card.avatar_url}
+        onCached={handleCardCached}
+      />
+
+      {/* Activation Celebration Banner with Direct Dashboard Button (Item 12) */}
+      {isActivatedJustNow && (
+        <div className="w-full max-w-[430px] kuwi-glass border-[#C8FF2E]/50 rounded-3xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-loyalty-pop">
+          <div>
+            <div className="text-sm font-black text-[#C8FF2E]">
+              🎉 بطاقتك اتفعّلت وشغالة دلوقتي!
+            </div>
+            <p className="text-xs text-[#C8C8D6] mt-0.5">
+              تقدر تعدّل بياناتك أو تشوف إحصائياتك من لوحة التحكم.
+            </p>
+          </div>
+          <Link
+            href="/dashboard"
+            className="min-h-[44px] px-4 py-2 kuwi-cta-lime rounded-xl text-xs inline-flex items-center justify-center gap-1.5 shrink-0"
+          >
+            <span>افتح لوحة التحكم</span>
+            <ArrowUpLeftIcon size={14} />
+          </Link>
+        </div>
+      )}
+
+      {/* Owner-Only Instant Privacy Mode & Dashboard Floating Bar (Item 15) */}
+      {isOwner && (
+        <div className="w-full max-w-[430px] kuwi-glass-strong rounded-3xl p-3.5 flex flex-col gap-3 text-white">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={handleTogglePrivacyMaster}
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition cursor-pointer ${
+                privacyModeActive
+                  ? 'bg-[#7C3AED] text-white border border-[#C8FF2E]/60'
+                  : 'bg-white/5 text-[#C8C8D6] border border-white/10 hover:text-white'
+              }`}
+            >
+              <EyeIcon size={15} className="text-[#C8FF2E]" />
+              <span>
+                {privacyModeActive ? 'وضع الخصوصية: مفعّل' : 'وضع الخصوصية'}
+              </span>
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setPrivacyDrawerOpen((v) => !v)}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-[#C8C8D6] hover:text-white cursor-pointer"
+              >
+                {privacyDrawerOpen ? 'إخفاء الحقول' : 'تخصيص سريع'}
+              </button>
+              <Link
+                href="/dashboard"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#C8FF2E] text-[#0B0B0F] text-xs font-bold inline-flex items-center gap-1"
+              >
+                <span>لوحة التحكم</span>
+              </Link>
+            </div>
+          </div>
+
+          {/* Instant 1-Tap Presets */}
+          <div className="grid grid-cols-3 gap-1.5">
+            {(
+              [
+                { id: 'work', label: 'وضع العمل' },
+                { id: 'social', label: 'وضع اجتماعي' },
+                { id: 'full', label: 'إظهار الكل' },
+              ] as const
+            ).map((preset) => {
+              const active = privacyPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handlePresetSwitch(preset.id)}
+                  className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-bold transition cursor-pointer border ${
+                    active
+                      ? 'bg-[#7C3AED]/30 border-[#C8FF2E] text-[#C8FF2E]'
+                      : 'bg-white/[0.04] border-white/10 text-[#C8C8D6] hover:text-white'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {privacyDrawerOpen && (
+            <div className="pt-2 border-t border-white/10 flex flex-wrap gap-1.5">
+              {QUICK_PRIVACY_TOGGLES.map((t) => {
+                const shown = visibleFields[t.key] !== false;
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => handleToggleSingleField(t.key)}
+                    className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      shown
+                        ? 'bg-[#C8FF2E]/15 border-[#C8FF2E]/45 text-[#C8FF2E]'
+                        : 'bg-white/5 border-white/10 text-[#9A9AB0] line-through'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {privacySaving && (
+            <div className="text-[11px] text-[#C8FF2E] text-center">جاري تحديث البطاقة لحظياً...</div>
+          )}
+        </div>
+      )}
+
+      {/* Main Card */}
       <main
-        className={`w-full max-w-[420px] ${palette.cardBg} border ${palette.cardBorder} rounded-3xl p-6 flex flex-col gap-6 shadow-2xl`}
+        className={`w-full max-w-[430px] overflow-hidden ${palette.cardBg} border ${palette.cardBorder} rounded-3xl p-4 sm:p-6 flex flex-col gap-4 sm:gap-5 shadow-2xl`}
       >
-        {/* Lost Mode Recovery Alert */}
+        {isSplitGlassLayout && (
+          <div className="h-3 -mx-4 sm:-mx-6 -mt-4 sm:-mt-6 bg-gradient-to-l from-[#7C3AED] via-[#A78BFA] to-[#C8FF2E]" />
+        )}
         {isLost && (
-          <div className="p-4 bg-amber-400 text-neutral-950 font-semibold rounded-2xl text-xs leading-relaxed text-center border border-amber-500">
-            تنبيه: هذه البطاقة مبلغ عن فقدانها. إذا عثرت عليها، يرجى التواصل مباشرة مع صاحبها عبر الأزرار أدناه.
+          <div
+            role="alert"
+            className="p-4 rounded-2xl bg-amber-400 text-[#0B0B0F] border-2 border-amber-300 shadow-lg flex flex-col gap-3 text-right"
+          >
+            <div className="flex items-start gap-2.5">
+              <span className="text-lg leading-none shrink-0" aria-hidden="true">
+                ⚠️
+              </span>
+              <div className="min-w-0">
+                <div className="text-sm font-black leading-snug">
+                  تنبيه هام: هذه البطاقة مبلغ عن فقدانها
+                </div>
+                <p className="text-xs font-bold mt-1 leading-relaxed opacity-90">
+                  إذا عثرت على هذه البطاقة، يرجى التواصل فوراً مع {card.full_name} لإعادتها.
+                </p>
+              </div>
+            </div>
+            {(phone1 || whatsappUrl) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {phone1 && (
+                  <a
+                    href={`tel:${phone1}`}
+                    onClick={() => trackChannelEvent('call')}
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-[#0B0B0F] text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <PhoneIcon size={14} />
+                    <span>اتصال بصاحب البطاقة</span>
+                  </a>
+                )}
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackChannelEvent('whatsapp')}
+                    className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-950 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <WhatsAppIcon size={14} />
+                    <span>واتساب فوري</span>
+                  </a>
+                )}
+              </div>
+            )}
           </div>
         )}
 
         {/* Top Utility Bar */}
         <div className="flex items-center justify-between">
           <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-medium ${palette.badgeBg} ${palette.badgeText}`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold ${palette.badgeBg} ${palette.badgeText}`}
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>KUWI NFC</span>
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isOffline ? 'bg-amber-400' : 'bg-[#C8FF2E]'
+              }`}
+            />
+            <span>
+              {isOffline
+                ? 'بدون نت'
+                : isFreeProfile
+                ? 'KUWI • بروفايل مجاني'
+                : offlineReady
+                ? 'KUWI NFC • شغال بدون نت'
+                : 'KUWI NFC'}
+            </span>
           </span>
 
           <div className="flex items-center gap-2">
@@ -343,7 +805,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
               type="button"
               onClick={() => setQrModalOpen(true)}
               aria-label="عرض رمز QR"
-              className={`w-11 h-11 rounded-xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-center transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] cursor-pointer`}
+              className={`w-11 h-11 rounded-xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-center transition active:scale-[0.98] cursor-pointer`}
             >
               <QrCodeIcon size={18} />
             </button>
@@ -351,7 +813,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
               type="button"
               onClick={handleShare}
               aria-label="مشاركة الكارت"
-              className={`w-11 h-11 rounded-xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-center transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] cursor-pointer`}
+              className={`w-11 h-11 rounded-xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-center transition active:scale-[0.98] cursor-pointer`}
             >
               {copiedKey === 'share_url' ? <CheckIcon size={18} /> : <ShareIcon size={18} />}
             </button>
@@ -359,9 +821,17 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
         </div>
 
         {/* Executive Identity Header */}
-        <section className="flex flex-col items-center text-center">
+        <section
+          className={
+            isExecutiveLayout
+              ? 'flex items-center gap-4 text-right'
+              : 'flex flex-col items-center text-center'
+          }
+        >
           <div
-            className={`w-24 h-24 rounded-full border ${palette.cardBorder} ${palette.tileBg} overflow-hidden flex items-center justify-center text-2xl font-semibold ${palette.textPrimary} mb-4`}
+            className={`${
+              isExecutiveLayout ? 'w-20 h-20 text-xl shrink-0' : 'w-24 h-24 text-2xl mb-4'
+            } rounded-full border ${palette.cardBorder} ${palette.tileBg} overflow-hidden flex items-center justify-center font-black ${palette.textPrimary}`}
           >
             {card.avatar_url && !imageError ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -376,37 +846,40 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
             )}
           </div>
 
-          <h1
-            className={`text-2xl font-semibold ${palette.textPrimary} tracking-tight`}
-            style={{ textWrap: 'balance' }}
-          >
-            {card.full_name}
-          </h1>
-
-          {(card.job_title || card.company) && (
-            <p className={`text-sm font-medium ${palette.textMuted} mt-1`}>
-              {[card.job_title, card.company].filter(Boolean).join(' • ')}
-            </p>
-          )}
-
-          {card.bio && isFieldVisible('bio') && (
-            <p
-              className={`text-sm ${palette.textSecondary} mt-4 leading-relaxed max-w-[34ch]`}
-              style={{ textWrap: 'pretty' }}
+          <div className="min-w-0 flex-1">
+            <h1
+              className={`text-2xl font-black ${palette.textPrimary} tracking-tight`}
+              style={{ textWrap: 'balance' }}
             >
-              {card.bio}
-            </p>
-          )}
+              {card.full_name}
+            </h1>
+
+            {(card.job_title || card.company) && (
+              <p className={`text-sm font-medium ${palette.textMuted} mt-1`}>
+                {[card.job_title, card.company].filter(Boolean).join(' • ')}
+              </p>
+            )}
+
+            {card.bio && isFieldVisible('bio') && !isCompactBioLayout && (
+              <p
+                className={`text-sm ${palette.textSecondary} mt-3 leading-relaxed max-w-[34ch]`}
+                style={{ textWrap: 'pretty' }}
+              >
+                {card.bio}
+              </p>
+            )}
+          </div>
         </section>
 
         {/* Primary Conversion Action: Save Contact (.vcf) */}
         <div className="flex flex-col gap-3">
           <a
             href={`/api/vcard/${card.slug}`}
-            className={`w-full min-h-[52px] py-3.5 px-4 ${palette.primaryBtnBg} ${palette.primaryBtnText} font-semibold rounded-2xl text-base flex items-center justify-center gap-2.5 transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]`}
+            onClick={handleSaveContactClick}
+            className={`w-full min-h-[54px] py-3.5 px-4 ${palette.primaryBtnBg} ${palette.primaryBtnText} font-bold rounded-2xl text-base flex items-center justify-center gap-2.5 transition active:scale-[0.98]`}
           >
             <DownloadIcon size={19} />
-            <span>حفظ جهة الاتصال</span>
+            <span>{isOffline ? 'حفظ جهة الاتصال (بدون نت)' : 'حفظ جهة الاتصال'}</span>
           </a>
 
           {/* Direct Call / WhatsApp / Email Tactile Grid */}
@@ -414,11 +887,12 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
             {phone1 && (
               <a
                 href={`tel:${phone1}`}
-                className={`min-h-[48px] p-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]`}
+                onClick={() => trackChannelEvent('call')}
+                className={`min-h-[52px] p-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition active:scale-[0.98]`}
               >
-                <div className="flex flex-col text-right">
-                  <span className="text-xs font-semibold">اتصال مباشر</span>
-                  <span className={`text-xs font-mono ${palette.textMuted}`} dir="ltr">
+                <div className="flex flex-col text-right min-w-0">
+                  <span className="text-xs font-bold">اتصال مباشر</span>
+                  <span className={`text-xs font-mono truncate ${palette.textMuted}`} dir="ltr">
                     {phone1}
                   </span>
                 </div>
@@ -431,10 +905,11 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className={`min-h-[48px] p-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]`}
+                onClick={() => trackChannelEvent('whatsapp')}
+                className={`min-h-[52px] p-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition active:scale-[0.98]`}
               >
                 <div className="flex flex-col text-right">
-                  <span className="text-xs font-semibold">واتساب</span>
+                  <span className="text-xs font-bold">واتساب</span>
                   <span className={`text-xs ${palette.textMuted}`}>محادثة فورية</span>
                 </div>
                 <WhatsAppIcon size={18} className="text-emerald-400" />
@@ -444,11 +919,12 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
             {phone2 && (
               <a
                 href={`tel:${phone2}`}
-                className={`min-h-[48px] p-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]`}
+                onClick={() => trackChannelEvent('call')}
+                className={`min-h-[52px] p-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition active:scale-[0.98]`}
               >
-                <div className="flex flex-col text-right">
-                  <span className="text-xs font-semibold">الرقم الثاني</span>
-                  <span className={`text-xs font-mono ${palette.textMuted}`} dir="ltr">
+                <div className="flex flex-col text-right min-w-0">
+                  <span className="text-xs font-bold">الرقم الثاني</span>
+                  <span className={`text-xs font-mono truncate ${palette.textMuted}`} dir="ltr">
                     {phone2}
                   </span>
                 </div>
@@ -456,46 +932,104 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
               </a>
             )}
 
-            {card.email && isFieldVisible('email') && (
+            {emailVisible && card.email && (
               <a
                 href={`mailto:${card.email}`}
-                className={`min-h-[48px] p-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]`}
+                onClick={() => trackChannelEvent('email')}
+                className={`${emailSpansFull ? 'col-span-2 ' : ''}min-h-[52px] p-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between gap-2 transition active:scale-[0.98]`}
               >
-                <div className="flex flex-col text-right overflow-hidden">
-                  <span className="text-xs font-semibold">البريد الإلكتروني</span>
+                <div className="flex flex-col text-right min-w-0 flex-1 overflow-hidden">
+                  <span className="text-xs font-bold">الإيميل</span>
                   <span className={`text-xs font-mono truncate ${palette.textMuted}`} dir="ltr">
                     {card.email}
                   </span>
                 </div>
-                <MailIcon size={18} className={palette.textMuted} />
+                <MailIcon size={18} className={`${palette.textMuted} shrink-0`} />
               </a>
             )}
           </div>
         </div>
 
+        {/* Equal-Prominence Multi-Platform Review Links (Customer Chooses Freely) */}
+        {(() => {
+          const activeReviews =
+            socials.visible_fields?.google_review_url === false
+              ? []
+              : getActivePublicReviewLinks(socials.review_links, googleReviewUrl);
+
+          if (activeReviews.length === 0) return null;
+
+          return (
+            <section className="flex flex-col gap-2" aria-label="منصات التقييم المتاحة">
+              <div className="flex items-center justify-between px-1">
+                <span className={`text-xs font-bold ${palette.textMuted}`}>
+                  شاركنا تقييمك على المنصة اللي تفضّلها
+                </span>
+              </div>
+              <div
+                className={
+                  activeReviews.length === 1
+                    ? 'grid grid-cols-1 gap-2'
+                    : 'grid grid-cols-2 gap-2'
+                }
+              >
+                {activeReviews.map((rev) => {
+                  const platformName =
+                    rev.platform === 'other' && rev.label
+                      ? rev.label
+                      : REVIEW_PLATFORM_LABELS_AR[rev.platform];
+                  return (
+                    <a
+                      key={rev.id}
+                      href={rev.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() =>
+                        trackChannelEvent(
+                          rev.platform === 'google' ? 'google_review' : 'other'
+                        )
+                      }
+                      className={`min-h-[54px] px-3.5 py-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between gap-2 transition active:scale-[0.98]`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <StarIcon size={17} className="text-[#C8FF2E] shrink-0" />
+                        <span className="text-xs font-black truncate">{platformName}</span>
+                      </div>
+                      <ArrowUpLeftIcon size={15} className="text-[#C8FF2E] shrink-0" />
+                    </a>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
+
         {/* Social & Professional Links List */}
         {socialItems.length > 0 && (
           <section className="flex flex-col gap-2">
-            <h2 className={`text-xs font-medium ${palette.textMuted} px-1`}>
+            <h2 className={`text-xs font-bold ${palette.textMuted} px-1`}>
               الحسابات والروابط الرسمية
             </h2>
-            <div className="flex flex-col gap-2">
+            <div className={isCreatorGridLayout ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2'}>
               {socialItems.map((item) => (
                 <a
                   key={item.key}
                   href={item.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`min-h-[52px] px-4 py-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]`}
+                  onClick={() => trackChannelEvent(item.eventType)}
+                  className={`min-h-[52px] ${isCreatorGridLayout ? 'px-3 py-2.5' : 'px-4 py-3'} rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition active:scale-[0.98]`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span className={palette.textSecondary}>{item.icon}</span>
-                    <div className="flex flex-col text-right">
-                      <span className="text-sm font-medium">{item.label}</span>
-                      <span className={`text-xs ${palette.textMuted}`}>{item.sub}</span>
+                    <div className="flex flex-col text-right min-w-0">
+                      <span className="text-sm font-bold truncate">{item.label}</span>
+                      {!isCreatorGridLayout && (
+                        <span className={`text-xs ${palette.textMuted}`}>{item.sub}</span>
+                      )}
                     </div>
                   </div>
-                  <ArrowUpLeftIcon size={16} className={palette.textMuted} />
+                  <ArrowUpLeftIcon size={16} className={`${palette.textMuted} shrink-0`} />
                 </a>
               ))}
             </div>
@@ -506,7 +1040,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
         {((card.vodafone_cash && isFieldVisible('vodafone_cash')) ||
           (card.instapay_url && isFieldVisible('instapay'))) && (
           <section className="flex flex-col gap-2">
-            <h2 className={`text-xs font-medium ${palette.textMuted} px-1`}>
+            <h2 className={`text-xs font-bold ${palette.textMuted} px-1`}>
               الدفع والتحويل السريع
             </h2>
             <div className="flex flex-col gap-2">
@@ -515,11 +1049,11 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
                   href={card.instapay_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`min-h-[52px] px-4 py-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98]`}
+                  className={`min-h-[52px] px-4 py-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition active:scale-[0.98]`}
                 >
                   <div className="flex items-center gap-3">
                     <WalletIcon size={18} className={palette.textSecondary} />
-                    <span className="text-sm font-medium">تحويل عبر InstaPay</span>
+                    <span className="text-sm font-bold">تحويل عبر InstaPay</span>
                   </div>
                   <ArrowUpLeftIcon size={16} className={palette.textMuted} />
                 </a>
@@ -529,18 +1063,18 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
                 <button
                   type="button"
                   onClick={() => copyValue(card.vodafone_cash || '', 'vf_cash')}
-                  className={`min-h-[52px] px-4 py-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] cursor-pointer`}
+                  className={`min-h-[52px] px-4 py-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between transition active:scale-[0.98] cursor-pointer`}
                 >
                   <div className="flex items-center gap-3">
                     <WalletIcon size={18} className={palette.textSecondary} />
                     <div className="flex flex-col text-right">
-                      <span className="text-sm font-medium">محفظة فودافون كاش</span>
+                      <span className="text-sm font-bold">محفظة فودافون كاش</span>
                       <span className={`text-xs font-mono ${palette.textMuted}`} dir="ltr">
                         {card.vodafone_cash}
                       </span>
                     </div>
                   </div>
-                  <span className={`text-xs font-medium flex items-center gap-1 ${palette.textSecondary}`}>
+                  <span className={`text-xs font-bold flex items-center gap-1 ${palette.textSecondary}`}>
                     {copiedKey === 'vf_cash' ? (
                       <>
                         <CheckIcon size={15} />
@@ -559,50 +1093,77 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
           </section>
         )}
 
-        {/* Two-Way Lead Capture ("تبادل بياناتك معي") */}
+        {/* Owner-Approved Published Profile Articles */}
+        {publishedArticles.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h2 className={`text-xs font-bold ${palette.textMuted} px-1`}>
+              مقالات ونصائح من {card.company || card.full_name}
+            </h2>
+            <div className="flex flex-col gap-2">
+              {publishedArticles.map((art) => (
+                <Link
+                  key={art.slug}
+                  href={`/blog/${encodeURIComponent(art.slug)}`}
+                  className={`min-h-[52px] px-4 py-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} flex items-center justify-between gap-2 transition active:scale-[0.98]`}
+                >
+                  <div className="min-w-0 text-right">
+                    <div className="text-xs font-black truncate">{art.title}</div>
+                    <div className={`text-[11px] ${palette.textMuted} line-clamp-1`}>
+                      {art.excerpt}
+                    </div>
+                  </div>
+                  <ArrowUpLeftIcon size={15} className="text-[#C8FF2E] shrink-0" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Two-Way Lead Capture */}
         <section className={`rounded-2xl border ${palette.tileBorder} ${palette.tileBg} p-4`}>
           {!leadOpen && !leadSuccess ? (
             <button
               type="button"
               onClick={() => setLeadOpen(true)}
-              className={`w-full min-h-[44px] flex items-center justify-between ${palette.textPrimary} cursor-pointer`}
+              className={`w-full min-h-[48px] flex items-center justify-between ${palette.textPrimary} cursor-pointer`}
             >
               <div className="flex items-center gap-2.5">
                 <UserPlusIcon size={18} className={palette.textMuted} />
                 <div className="text-right">
-                  <div className="text-sm font-medium">شارك رقمك وبياناتك معي</div>
+                  <div className="text-sm font-bold">سيب رقمك لـ {card.full_name}</div>
                   <div className={`text-xs ${palette.textMuted}`}>
-                    اترك اسمك ورقمك للتواصل معك لاحقاً
+                    اكتب اسمك ورقمك عشان نتواصل معاك
                   </div>
                 </div>
               </div>
-              <span className={`text-xs font-semibold px-3 py-1.5 rounded-xl border ${palette.cardBorder}`}>
+              <span className={`text-xs font-bold px-3 py-1.5 rounded-xl border ${palette.cardBorder}`}>
                 إرسال
               </span>
             </button>
           ) : leadSuccess ? (
             <div className="py-2 text-center">
-              <p className={`text-sm font-medium ${palette.textPrimary}`}>
-                تم إرسال بياناتك إلى {card.full_name} بنجاح.
+              <p className={`text-sm font-bold ${palette.textPrimary}`}>
+                تم إرسال بياناتك إلى {card.full_name} بنجاح ✓
               </p>
             </div>
           ) : (
             <form onSubmit={handleLeadSubmit} className="flex flex-col gap-3">
               <div className="flex items-center justify-between mb-1">
-                <span className={`text-sm font-semibold ${palette.textPrimary}`}>
-                  أرسل بيانات الاتصال الخاصة بك
+                <span className={`text-sm font-bold ${palette.textPrimary}`}>
+                  أرسل بيانات التواصل الخاصة بك
                 </span>
                 <button
                   type="button"
                   onClick={() => setLeadOpen(false)}
-                  className={`p-1 ${palette.textMuted} cursor-pointer`}
+                  aria-label="إغلاق"
+                  className={`w-10 h-10 flex items-center justify-center ${palette.textMuted} cursor-pointer`}
                 >
                   <CloseIcon size={16} />
                 </button>
               </div>
 
               {errorMsg && (
-                <div className="p-2.5 bg-red-500/15 border border-red-500/30 text-red-300 rounded-xl text-xs text-center">
+                <div className="p-2.5 bg-rose-500/15 border border-rose-500/35 text-rose-200 rounded-xl text-xs text-center">
                   {errorMsg}
                 </div>
               )}
@@ -624,7 +1185,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
                 value={visitorName}
                 onChange={(e) => setVisitorName(e.target.value)}
                 placeholder="اسمك الكامل"
-                className={`w-full min-h-[46px] px-3.5 py-2.5 border rounded-xl text-sm focus:outline-none ${palette.inputBg}`}
+                className={`w-full min-h-[48px] px-3.5 py-2.5 border rounded-xl text-base sm:text-sm focus:outline-none ${palette.inputBg}`}
               />
               <input
                 type="tel"
@@ -633,8 +1194,19 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
                 dir="ltr"
                 value={visitorPhone}
                 onChange={(e) => setVisitorPhone(e.target.value)}
-                placeholder="رقم الموبايل (01xxxxxxxxx)"
-                className={`w-full min-h-[46px] px-3.5 py-2.5 border rounded-xl text-sm font-mono text-right focus:outline-none ${palette.inputBg}`}
+                placeholder="رقم الموبايل (010...)"
+                aria-label="رقم الموبايل"
+                className={`w-full min-h-[48px] px-3.5 py-2.5 border rounded-xl text-base sm:text-sm font-mono text-left focus:outline-none ${palette.inputBg}`}
+              />
+              <input
+                type="email"
+                maxLength={120}
+                dir="ltr"
+                value={visitorEmail}
+                onChange={(e) => setVisitorEmail(e.target.value)}
+                placeholder="الإيميل (اختياري للمتابعة)"
+                aria-label="البريد الإلكتروني"
+                className={`w-full min-h-[48px] px-3.5 py-2.5 border rounded-xl text-base sm:text-sm font-mono text-left focus:outline-none ${palette.inputBg}`}
               />
               <input
                 type="text"
@@ -642,15 +1214,22 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
                 value={visitorNote}
                 onChange={(e) => setVisitorNote(e.target.value)}
                 placeholder="الشركة أو ملاحظة قصيرة (اختياري)"
-                className={`w-full min-h-[46px] px-3.5 py-2.5 border rounded-xl text-sm focus:outline-none ${palette.inputBg}`}
+                className={`w-full min-h-[48px] px-3.5 py-2.5 border rounded-xl text-base sm:text-sm focus:outline-none ${palette.inputBg}`}
               />
               <p className={`text-[11px] leading-relaxed ${palette.textMuted}`}>
-                سيتم مشاركة اسمك ورقمك وملاحظتك مع صاحب هذه البطاقة للتواصل معك لاحقاً.
+                بإرسال اسمك ورقم موبايلك، أنت بتوافق على مشاركتهم مع صاحب البطاقة للتواصل معاك وفقاً لـ{' '}
+                <Link
+                  href="/privacy"
+                  className={`underline font-bold inline-flex items-center py-1 ${palette.textSecondary}`}
+                >
+                  سياسة الخصوصية
+                </Link>
+                .
               </p>
               <button
                 type="submit"
                 disabled={isPending}
-                className={`w-full min-h-[46px] py-2.5 ${palette.primaryBtnBg} ${palette.primaryBtnText} font-semibold rounded-xl text-sm transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.98] cursor-pointer`}
+                className={`w-full min-h-[48px] py-2.5 ${palette.primaryBtnBg} ${palette.primaryBtnText} font-bold rounded-xl text-sm transition active:scale-[0.98] cursor-pointer`}
               >
                 {isPending ? 'جاري الحفظ...' : 'إرسال بياناتي الآن'}
               </button>
@@ -658,61 +1237,120 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
           )}
         </section>
 
-        {/* Subtle Brand Footer */}
-        <footer className="pt-1 flex items-center justify-between text-xs">
-          <span className={palette.textMuted}>مدعوم بواسطة KUWI</span>
-          <Link
-            href="/"
-            className={`${palette.textSecondary} hover:underline font-medium`}
-          >
-            احصل على كرتك الذكي
-          </Link>
-        </footer>
+        {/* PWA Install Prompt */}
+        {!isStandalone && (installPrompt || isIOS) && (
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={handleInstallApp}
+              className={`w-full min-h-[46px] px-4 py-2.5 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} ${palette.tileHover} ${palette.textPrimary} text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer`}
+            >
+              <span>حفظ البطاقة على الشاشة الرئيسية (تشتغل بدون نت)</span>
+            </button>
+            {showIosInstallTip && isIOS && (
+              <div
+                className={`p-3 rounded-2xl border ${palette.tileBorder} ${palette.tileBg} text-xs ${palette.textSecondary} leading-relaxed text-center`}
+              >
+                على iPhone: اضغط زر المشاركة (Share) تحت ثم اختر{' '}
+                <strong className={palette.textPrimary}>Add to Home Screen</strong>.
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Footer */}
+        {isFreeProfile ? (
+          <footer className="pt-2 border-t border-white/10 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 min-w-0">
+                <span className="w-6 h-6 rounded-lg bg-[#C8FF2E] text-[#0B0B0F] font-black text-xs flex items-center justify-center shrink-0">
+                  K
+                </span>
+                <span className={`text-xs font-bold truncate ${palette.textSecondary}`}>
+                  بروفايل مجاني من KUWI
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setOrderModalOpen(true)}
+                className="min-h-[44px] px-4 py-2 kuwi-cta-lime rounded-xl text-xs inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <CreditCardIcon size={15} />
+                <span>اطلب كارتك</span>
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px]">
+              <span className={palette.textMuted}>اعمل صفحتك الرقمية في دقيقة</span>
+              <Link href="/free" className={`${palette.textSecondary} hover:underline font-bold py-1`}>
+                اعمل بروفايلك المجاني ←
+              </Link>
+            </div>
+          </footer>
+        ) : (
+          <footer className="pt-1 flex items-center justify-between text-xs">
+            <span className={palette.textMuted}>مدعوم بواسطة KUWI</span>
+            <Link href="/free" className={`${palette.textSecondary} hover:underline font-bold`}>
+              اعمل بروفايلك المجاني
+            </Link>
+          </footer>
+        )}
       </main>
 
-      {/* QR Code Share Modal */}
+      {isFreeProfile && (
+        <OrderCardModal
+          open={orderModalOpen}
+          onClose={() => setOrderModalOpen(false)}
+          sourceCardId={cardId}
+          sourceSlug={card.slug}
+          sourceSurface="public_profile"
+          defaultName={isOwner ? card.full_name : ''}
+          defaultPhone={isOwner ? card.whatsapp || card.phone || '' : ''}
+          isOwner={isOwner}
+        />
+      )}
+
+      {/* QR Modal */}
       {qrModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setQrModalOpen(false)}
         >
           <div
-            className="w-full max-w-[340px] bg-white rounded-3xl p-6 text-center border border-neutral-200 shadow-2xl"
+            className="w-full max-w-[340px] kuwi-glass-strong rounded-3xl p-6 text-center shadow-2xl text-white"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <span className="text-sm font-semibold text-neutral-950">امسح الرمز لفتح الكارت</span>
+              <span className="text-sm font-black text-white">امسح الرمز لفتح الكارت</span>
               <button
                 type="button"
                 onClick={() => setQrModalOpen(false)}
-                className="w-9 h-9 rounded-xl bg-neutral-100 text-neutral-700 flex items-center justify-center cursor-pointer"
+                aria-label="إغلاق"
+                className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center cursor-pointer"
               >
                 <CloseIcon size={16} />
               </button>
             </div>
 
-            <div className="bg-neutral-50 border border-neutral-200 rounded-2xl p-4 inline-block mb-4">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(
-                  profileUrl
-                )}`}
-                alt={`QR ${card.full_name}`}
-                width={220}
-                height={220}
-                className="rounded-xl mx-auto"
+            <div className="mb-4">
+              <ProfileQrCard
+                url={profileUrl}
+                filenameSlug={card.slug}
+                size={220}
+                qrConfig={socials.qr_config}
               />
             </div>
 
-            <p className="text-sm font-semibold text-neutral-900 mb-1">{card.full_name}</p>
-            <p className="text-xs text-neutral-500 font-mono truncate mb-4" dir="ltr">
+            <p className="text-sm font-black text-white mb-1">{card.full_name}</p>
+            <p className="text-xs text-[#C8C8D6] font-mono truncate mb-4" dir="ltr">
               {profileUrl}
             </p>
 
             <button
               type="button"
               onClick={() => copyValue(profileUrl, 'modal_url')}
-              className="w-full min-h-[46px] py-2.5 bg-[#181818] text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full min-h-[48px] py-2.5 kuwi-cta-lime rounded-xl text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               {copiedKey === 'modal_url' ? (
                 <>
@@ -735,7 +1373,7 @@ function SmartBusinessCardInner({ card }: SmartBusinessCardClientProps) {
 
 export default function SmartBusinessCardClient(props: SmartBusinessCardClientProps) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#000000]" />}>
+    <Suspense fallback={<KuwiBrandedLoader message="جاري تحميل البطاقة الذكية..." />}>
       <SmartBusinessCardInner {...props} />
     </Suspense>
   );

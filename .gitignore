@@ -48,3 +48,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# proprietary fonts (never commit to a public repo)
+/public/fonts/*.woff2
+/public/fonts/*.woff
+/public/fonts/*.ttf
+/public/fonts/*.otf
+/Tmanyah Abdallah/
+*.DS_Store
+._*
+*._*
