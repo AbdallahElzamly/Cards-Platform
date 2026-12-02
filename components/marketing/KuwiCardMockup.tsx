@@ -52,7 +52,7 @@ export default function KuwiCardMockup() {
 
             <div className="flex items-end justify-between gap-3">
               <div>
-                <div className="text-xs font-medium text-[#A78BFA] mb-1">لمسة واحدة على أي موبايل</div>
+                <div className="text-xs font-medium text-[#A78BFA] mb-1">لمسة NFC أو مسحة QR</div>
                 <div className="text-lg sm:text-xl font-black text-white leading-tight">
                   كارتك الذكي مدى الحياة
                 </div>
@@ -75,9 +75,9 @@ export default function KuwiCardMockup() {
 
             <div className="flex items-center justify-between gap-4">
               <div className="flex-1">
-                <div className="text-base font-black text-white mb-1">شغّال على أي موبايل</div>
+                <div className="text-base font-black text-white mb-1">NFC للحديث + QR للباقي</div>
                 <p className="text-xs text-[#C8C8D6] leading-relaxed">
-                  لو الموبايل مفيهوش NFC، الكاميرا بتمسح الـ QR وتفتح بطاقتك في ثانية.
+                  شغال بالـ NFC على iPhone XR+ وأجهزة أندرويد الداعمة، وبكاميرا الـ QR على الموبايلات التانية بدون تطبيقات.
                 </p>
               </div>
               <div className="w-20 h-20 rounded-2xl bg-white p-2 text-[#0B0B0F] flex items-center justify-center shrink-0 shadow-lg">

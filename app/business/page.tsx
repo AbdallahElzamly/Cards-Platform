@@ -15,7 +15,15 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'كروت الشركات وإدارة أسطول المبيعات من KUWI — احتفظ بعملاء شركتك للأبد',
   description:
-    'بوابة واحدة لإدارة كروت موظفيك: لما موظف مبيعات يسيب الشغل تنقل عهدة الكارت لموظف جديد في 5 ثواني من غير إعادة طباعة وتحتفظ بكل عملاء المعارض في Excel.',
+    'بوابة واحدة لإدارة كروت موظفيك (NFC + QR): لما موظف مبيعات يسيب الشغل تنقل عهدة الكارت لموظف جديد في 5 ثواني وتحتفظ بكل عملاء المعارض في Excel.',
+  openGraph: {
+    type: 'website',
+    locale: 'ar_EG',
+    siteName: 'KUWI',
+    title: 'حلول الشركات وفرق المبيعات | كروت KUWI NFC + QR',
+    description:
+      'نقل عهدة الكروت في 5 ثواني من لوحة الـ HR وتجميع عملاء المعارض والاجتماعات في شيت Excel واحد.',
+  },
 };
 
 export default async function BusinessLandingPage() {

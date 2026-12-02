@@ -1811,9 +1811,9 @@ export default function UnifiedClientDashboard({
 
               {allCombinedLeads.length === 0 ? (
                 <div className="p-6 sm:p-8 rounded-2xl bg-white/[0.03] border border-dashed border-white/15 text-center flex flex-col items-center gap-3">
-                  <p className="text-sm font-black text-white">لسه مفيش عملاء سابوا أرقامهم</p>
+                  <p className="text-sm font-black text-white">أول ما عميل يسيب رقمه هيظهرلك هنا فوراً</p>
                   <p className="text-xs text-[#C8C8D6] max-w-md leading-relaxed">
-                    لما عميل يضغط «سيب رقمك» على بطاقتك، هتلاقي رقمه هنا مع أزرار واتساب واتصال وتصدير Excel.
+                    أول ما حد يمسح كارتك ويضغط «سيب رقمك»، هتلاقي اسمه ورقمه هنا جاهز للاتصال أو الواتساب أو التصدير لملف Excel.
                   </p>
                   {selectedCard?.business_card?.slug && (
                     <a

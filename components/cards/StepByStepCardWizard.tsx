@@ -366,10 +366,10 @@ export default function StepByStepCardWizard({
               <div className="flex flex-col gap-5 animate-loyalty-pop">
                 <div>
                   <h1 className="text-2xl sm:text-3xl font-black text-white mb-1.5">
-                    اربط الكارت بحسابك عشان تعدّله في أي وقت
+                    يلا نربط الكارت بحسابك في 30 ثانية
                   </h1>
                   <p className="text-sm text-[#C8C8D6] leading-relaxed">
-                    ادخل بضغطة واحدة بحساب Google أو الإيميل، وهنكمّل بيانات بطاقتك سؤال بسؤال.
+                    ادخل بضغطة واحدة بحساب Google أو الإيميل عشان تقدر تعدّل رابطك وأرقامك في أي وقت، وهنكمّل الباقي خطوة بخطوة.
                   </p>
                 </div>
 

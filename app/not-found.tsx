@@ -2,27 +2,29 @@ import Link from 'next/link';
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen bg-[#000000] text-white flex items-center justify-center p-4 font-sans" dir="rtl">
-      <div className="max-w-md w-full bg-[#181818] border border-white/10 rounded-3xl p-8 text-center">
-        <span className="inline-block px-3 py-1 rounded-full bg-[#272727] border border-white/10 text-xs font-mono text-neutral-400 mb-4">
-          404
+    <div className="min-h-screen kuwi-ambient-bg text-white flex items-center justify-center p-4 font-sans" dir="rtl">
+      <div className="max-w-md w-full kuwi-glass rounded-3xl p-7 sm:p-8 text-center flex flex-col items-center gap-4">
+        <span className="inline-flex items-center px-3.5 py-1 rounded-full bg-[#7C3AED]/25 border border-[#7C3AED]/45 text-xs font-mono font-bold text-[#C8FF2E]">
+          404 • الصفحة مش موجودة
         </span>
-        <h1 className="text-2xl font-semibold text-white mb-2">الصفحة أو البطاقة غير موجودة</h1>
-        <p className="text-sm text-neutral-400 mb-6 leading-relaxed">
-          تأكد من صحة الرابط أو سجل الدخول إلى لوحة التحكم لإدارة بطاقاتك الذكية.
+        <h1 className="text-2xl font-black text-white leading-snug">
+          يظهر إن الرابط ده اتغيّر أو مش مظبوط
+        </h1>
+        <p className="text-sm text-[#C8C8D6] leading-relaxed">
+          مفيش قلق — تقدر ترجع للصفحة الرئيسية أو تدخل على لوحة التحكم وتشغّل بطاقتك علطول.
         </p>
-        <div className="flex flex-col gap-2.5">
+        <div className="w-full flex flex-col gap-2.5 pt-2">
           <Link
             href="/"
-            className="min-h-[46px] py-3 px-5 bg-white text-neutral-950 font-semibold rounded-xl text-sm flex items-center justify-center"
+            className="min-h-[48px] py-3 px-5 kuwi-cta-lime rounded-2xl text-sm flex items-center justify-center"
           >
-            العودة للصفحة الرئيسية
+            ارجع للرئيسية
           </Link>
           <Link
             href="/dashboard"
-            className="min-h-[46px] py-3 px-5 bg-[#272727] text-white font-semibold rounded-xl text-sm flex items-center justify-center"
+            className="min-h-[48px] py-3 px-5 kuwi-cta-violet rounded-2xl text-sm flex items-center justify-center"
           >
-            لوحة التحكم
+            افتح لوحة التحكم
           </Link>
         </div>
       </div>
