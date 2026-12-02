@@ -53,11 +53,6 @@ import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/Live
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import KuwiSwitch from '@/components/ui/KuwiSwitch';
 import {
-  GlossyBarChart,
-  GlossyDonutChart,
-  GlossyLineChart,
-} from '@/components/charts/GlossyCharts';
-import {
   ArrowUpLeftIcon,
   BuildingIcon,
   CheckIcon,
@@ -207,12 +202,6 @@ export default function UnifiedClientDashboard({
     state: 'idle' | 'saving' | 'saved' | 'error';
     text?: string;
   }>({ state: 'idle' });
-  const [googleReviewExpanded, setGoogleReviewExpanded] = useState<boolean>(
-    Boolean(
-      selectedCard?.product === 'review' ||
-        (selectedCard?.business_card?.google_review_url || selectedSocials.google_review_url || '').trim()
-    )
-  );
   const [orderModalOpen, setOrderModalOpen] = useState(false);
   const visibleFieldsRef = useRef<Record<string, boolean>>({
     ...PRIVACY_PRESET_FIELDS.full,

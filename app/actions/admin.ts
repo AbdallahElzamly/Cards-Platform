@@ -226,8 +226,11 @@ export async function findAuthUserByEmail(email: string): Promise<UserLookupResu
 
     console.error(`[AuthLookup] Page limit exhaustion reached (${maxPages} pages)`);
     return { status: 'lookup_error', code: 'PAGE_LIMIT_EXHAUSTION' };
-  } catch (err: any) {
-    console.error(`[AuthLookup] Thrown exception during lookup:`, err?.message || 'unknown');
+  } catch (err: unknown) {
+    console.error(
+      `[AuthLookup] Thrown exception during lookup:`,
+      err instanceof Error ? err.message : 'unknown'
+    );
     return { status: 'lookup_error', code: 'THROWN_EXCEPTION' };
   }
 }
@@ -1597,7 +1600,6 @@ async function readAdminAnalyticsCached(
 }
 
 export async function getAdminCommandCenterAnalyticsAction(
-export async function getAdminCommandCenterAnalyticsAction(
   rawDays: number = 30,
   options?: { bypassCache?: boolean }
 ): Promise<{
@@ -2160,7 +2162,6 @@ export async function permanentlyDeleteCardsAction(
 export async function getAdminDashboardData(
   initialQuery?: Partial<AdminCardsQueryState>
 ): Promise<{
->>>>>>> origin/fix/admin-dashboard
   isAdmin: boolean;
   adminEmail: string;
   initialCardsPage: AdminCardsPageResult;

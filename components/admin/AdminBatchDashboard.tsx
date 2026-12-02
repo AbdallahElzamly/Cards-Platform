@@ -637,42 +637,6 @@ export default function AdminBatchDashboard({
               )}
             </section>
 
-            {/* 4 Top Platform KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white p-5 rounded-3xl border border-neutral-200">
-                <div className="text-xs font-semibold text-neutral-500 mb-1">أنظمة الولاء</div>
-                <div className="text-3xl font-bold font-mono text-neutral-950">
-                  {stats.totalLoyaltyPrograms}
-                </div>
-                <div className="text-xs text-neutral-500 mt-1.5">
-                  {stats.activeLoyaltyPrograms} نشط • {stats.totalLoyaltyMembers} عضو •{' '}
-                  {stats.totalLoyaltyVisits} زيارة
-                </div>
-              </div>
-
-              <div className="bg-white p-5 rounded-3xl border border-neutral-200">
-                <div className="text-xs font-semibold text-neutral-500 mb-1">الشركات والأسطول</div>
-                <div className="text-3xl font-bold font-mono text-neutral-950">
-                  {stats.totalCompanies}
-                </div>
-                <div className="text-xs text-neutral-500 mt-1.5">
-                  {stats.totalFleetCards} كارت موظفين نشط
-                </div>
-              </div>
-
-              <div className="bg-white p-5 rounded-3xl border border-neutral-200">
-                <div className="text-xs font-semibold text-neutral-500 mb-1">
-                  كروت الأفراد والتقييمات والولاء
-                </div>
-                <div className="text-3xl font-bold font-mono text-neutral-950">
-                  {stats.totalCards}
-                </div>
-                <div className="text-xs text-neutral-500 mt-1.5">
-                  {stats.totalIndividualCards} فردي • {stats.totalReviewCards} تقييم •{' '}
-                  {stats.totalLoyaltyCards} ولاء
-                </div>
-              </div>
-
             <AdminCommandCenterOverview
               analytics={analytics}
               rangeDays={rangeDays}
@@ -1083,7 +1047,7 @@ export default function AdminBatchDashboard({
 
               <form onSubmit={handleProvisionIndividual} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
-                  <label htmlFor="admin-client-card-type" className="block text-xs font-semibold text-neutral-700 mb-1">
+                  <label htmlFor="admin-client-card-type" className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     نوع الكارت (يحدد الأدوات الظاهرة في لوحة العميل) *
                   </label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1095,8 +1059,8 @@ export default function AdminBatchDashboard({
                       }}
                       className={`min-h-[46px] px-4 py-2.5 rounded-xl border text-xs font-bold text-right transition cursor-pointer ${
                         clientCardType === 'business'
-                          ? 'bg-neutral-950 text-white border-neutral-950'
-                          : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                          ? 'bg-[#7C3AED] text-white border-[#C8FF2E]/70'
+                          : 'bg-[#1B1B26] text-[#C8C8D6] border-white/10 hover:border-white/25 hover:text-white'
                       }`}
                     >
                       كارت شخصي / أعمال (بروفايل رقمي — بدون تقييم جوجل)
@@ -1106,8 +1070,8 @@ export default function AdminBatchDashboard({
                       onClick={() => setClientCardType('review')}
                       className={`min-h-[46px] px-4 py-2.5 rounded-xl border text-xs font-bold text-right transition cursor-pointer ${
                         clientCardType === 'review'
-                          ? 'bg-sky-700 text-white border-sky-700'
-                          : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                          ? 'bg-[#C8FF2E] text-[#0B0B0F] border-[#C8FF2E]'
+                          : 'bg-[#1B1B26] text-[#C8C8D6] border-white/10 hover:border-white/25 hover:text-white'
                       }`}
                     >
                       كارت تقييم جوجل (للمطاعم والعيادات والكافيهات)
@@ -1118,7 +1082,7 @@ export default function AdminBatchDashboard({
 
                 {clientCardType === 'review' && (
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                    <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                       رابط تقييمات جوجل للنشاط التجاري
                     </label>
                     <input
@@ -1128,7 +1092,7 @@ export default function AdminBatchDashboard({
                       value={clientGoogleReviewUrl}
                       onChange={(e) => setClientGoogleReviewUrl(e.target.value)}
                       placeholder="https://g.page/r/..."
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono text-left"
+                      className="w-full min-h-[46px] px-3.5 py-2.5 text-sm font-mono text-left kuwi-input"
                     />
                   </div>
                 )}
