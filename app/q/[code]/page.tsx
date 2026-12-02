@@ -39,7 +39,7 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
     .eq('code', normalizedCode)
     .maybeSingle();
 
-  if (error || !card) {
+  if (error || !card || (card as { deleted_at?: string | null }).deleted_at) {
     if (/^[a-z0-9-]+$/i.test(normalizedSlug)) {
       const { data: loyaltyBySlug } = await supabaseAdmin
         .from('loyalty_programs')

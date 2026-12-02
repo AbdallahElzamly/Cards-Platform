@@ -76,17 +76,19 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
   }
 
   // 2. Fetch parent card ownership & check current viewer auth (to exclude owner & logged-in users from visits)
-  let parentCard: {
+  type ParentCardRef = {
     id: string;
     owner_id: string | null;
     status: string;
     batch_name?: string | null;
     is_free_profile?: boolean | null;
-  } | null = null;
+    deleted_at?: string | null;
+  };
+  let parentCard: ParentCardRef | null = null;
   if (card.card_id) {
     const pCardAttempt = await supabaseAdmin
       .from('cards')
-      .select('id, owner_id, status, batch_name, is_free_profile')
+      .select('id, owner_id, status, batch_name, is_free_profile, deleted_at')
       .eq('id', card.card_id)
       .maybeSingle();
 
@@ -94,17 +96,22 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
       pCardAttempt.error &&
       (pCardAttempt.error.code === '42703' ||
         pCardAttempt.error.code === 'PGRST204' ||
-        pCardAttempt.error.message?.includes('is_free_profile'))
+        pCardAttempt.error.message?.includes('is_free_profile') ||
+        pCardAttempt.error.message?.includes('deleted_at'))
     ) {
       const pCardFallback = await supabaseAdmin
         .from('cards')
         .select('id, owner_id, status, batch_name')
         .eq('id', card.card_id)
         .maybeSingle();
-      parentCard = pCardFallback.data;
+      parentCard = pCardFallback.data as ParentCardRef | null;
     } else {
-      parentCard = pCardAttempt.data;
+      parentCard = pCardAttempt.data as ParentCardRef | null;
     }
+  }
+
+  if (parentCard?.deleted_at) {
+    notFound();
   }
 
   let isAuthenticated = false;

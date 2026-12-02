@@ -342,7 +342,9 @@ export default async function UnifiedDashboardPage({
       .eq('owner_id', user.id)
       .order('created_at', { ascending: false });
 
-    personalCards = (await enrichCardsList((personalRawCards || []) as Card[])).sort((a, b) => {
+    personalCards = (
+      await enrichCardsList(((personalRawCards || []) as Card[]).filter((c) => !c.deleted_at))
+    ).sort((a, b) => {
       const aSoc = parseSocialLinks(a.business_card?.social_links);
       const bSoc = parseSocialLinks(b.business_card?.social_links);
       const aPrimary = Boolean(a.business_card?.is_primary || aSoc.is_primary);
@@ -374,7 +376,9 @@ export default async function UnifiedDashboardPage({
         .in('batch_name', companyBatchNames)
         .order('created_at', { ascending: false });
 
-      fleetCards = await enrichCardsList((fleetRaw || []) as Card[]);
+      fleetCards = await enrichCardsList(
+        ((fleetRaw || []) as Card[]).filter((c) => !c.deleted_at)
+      );
     }
 
     if (canAccessLoyalty) {
