@@ -17,6 +17,7 @@ import {
   updateCompanyManagerEmailAction,
 } from '@/app/actions/admin';
 import { merchantSignOutAction } from '@/app/actions/auth';
+import { getCardTypeMeta } from '@/lib/card-type';
 import AdminLoyaltyPanel from '@/components/admin/AdminLoyaltyPanel';
 import {
   ArrowUpLeftIcon,
@@ -80,6 +81,8 @@ export default function AdminBatchDashboard({
   const [facebook, setFacebook] = useState('');
   const [bio, setBio] = useState('');
   const [surfaceTheme, setSurfaceTheme] = useState<CardSurfaceTheme>('obsidian');
+  const [clientCardType, setClientCardType] = useState<'business' | 'review'>('business');
+  const [clientGoogleReviewUrl, setClientGoogleReviewUrl] = useState('');
   const [createdResult, setCreatedResult] = useState<{ code: string; slug: string } | null>(null);
 
   // Inventory Filters & Bulk Controls
@@ -1011,6 +1014,57 @@ export default function AdminBatchDashboard({
               </div>
 
               <form onSubmit={handleProvisionIndividual} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label htmlFor="admin-client-card-type" className="block text-xs font-semibold text-neutral-700 mb-1">
+                    نوع الكارت (يحدد الأدوات الظاهرة في لوحة العميل) *
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClientCardType('business');
+                        setClientGoogleReviewUrl('');
+                      }}
+                      className={`min-h-[46px] px-4 py-2.5 rounded-xl border text-xs font-bold text-right transition cursor-pointer ${
+                        clientCardType === 'business'
+                          ? 'bg-neutral-950 text-white border-neutral-950'
+                          : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                      }`}
+                    >
+                      كارت شخصي / أعمال (بروفايل رقمي — بدون تقييم جوجل)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setClientCardType('review')}
+                      className={`min-h-[46px] px-4 py-2.5 rounded-xl border text-xs font-bold text-right transition cursor-pointer ${
+                        clientCardType === 'review'
+                          ? 'bg-sky-700 text-white border-sky-700'
+                          : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:bg-neutral-100'
+                      }`}
+                    >
+                      كارت تقييم جوجل (للمطاعم والعيادات والكافيهات)
+                    </button>
+                  </div>
+                  <input id="admin-client-card-type" type="hidden" name="product" value={clientCardType} />
+                </div>
+
+                {clientCardType === 'review' && (
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                      رابط تقييمات جوجل للنشاط التجاري
+                    </label>
+                    <input
+                      type="url"
+                      name="google_review_url"
+                      dir="ltr"
+                      value={clientGoogleReviewUrl}
+                      onChange={(e) => setClientGoogleReviewUrl(e.target.value)}
+                      placeholder="https://g.page/r/..."
+                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-neutral-50 border border-neutral-200 rounded-xl text-sm font-mono text-left"
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-semibold text-neutral-700 mb-1">
                     اسم العميل الكامل *
@@ -1408,8 +1462,24 @@ export default function AdminBatchDashboard({
                           <td className="py-3 pr-2 font-mono font-semibold text-neutral-950 text-sm">
                             {card.code}
                           </td>
-                          <td className="py-3 px-2 font-semibold text-neutral-700">
-                            {productLabelMap[card.product]}
+                          <td className="py-3 px-2 font-semibold">
+                            {(() => {
+                              const meta = getCardTypeMeta(card.product);
+                              const badgeCls =
+                                card.product === 'review'
+                                  ? 'bg-sky-100 text-sky-900 border-sky-200'
+                                  : card.product === 'loyalty'
+                                  ? 'bg-violet-100 text-violet-900 border-violet-200'
+                                  : 'bg-neutral-900 text-white border-neutral-800';
+                              return (
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${badgeCls}`}
+                                  title={meta.labelAr}
+                                >
+                                  {meta.shortLabelAr}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td className="py-3 px-2">
                             <div className="font-medium text-neutral-900">
