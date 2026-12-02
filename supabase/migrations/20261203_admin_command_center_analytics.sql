@@ -611,28 +611,51 @@ BEGIN
         OR LOWER(COALESCE(bc.slug, '')) LIKE ('%' || v_q || '%')
       )
   ),
-  sorted AS (
+  ranked AS (
     SELECT
       f.*,
-      ROW_NUMBER() OVER () AS rn
+      ROW_NUMBER() OVER (
+        ORDER BY
+          CASE WHEN v_dir = 'asc' AND v_sort = 'code' THEN LOWER(f.code) END ASC NULLS LAST,
+          CASE WHEN v_dir = 'desc' AND v_sort = 'code' THEN LOWER(f.code) END DESC NULLS LAST,
+          CASE WHEN v_dir = 'asc' AND v_sort = 'product' THEN f.product END ASC NULLS LAST,
+          CASE WHEN v_dir = 'desc' AND v_sort = 'product' THEN f.product END DESC NULLS LAST,
+          CASE WHEN v_dir = 'asc' AND v_sort = 'owner' THEN LOWER(f.owner_sort_label) END ASC NULLS LAST,
+          CASE WHEN v_dir = 'desc' AND v_sort = 'owner' THEN LOWER(f.owner_sort_label) END DESC NULLS LAST,
+          CASE WHEN v_dir = 'asc' AND v_sort = 'scans' THEN f.scan_count END ASC NULLS LAST,
+          CASE WHEN v_dir = 'desc' AND v_sort = 'scans' THEN f.scan_count END DESC NULLS LAST,
+          CASE WHEN v_dir = 'asc' AND v_sort = 'batch_name' THEN LOWER(COALESCE(f.batch_name, '')) END ASC NULLS LAST,
+          CASE WHEN v_dir = 'desc' AND v_sort = 'batch_name' THEN LOWER(COALESCE(f.batch_name, '')) END DESC NULLS LAST,
+          CASE WHEN v_dir = 'asc' AND v_sort = 'status' THEN
+            CASE f.status
+              WHEN 'active' THEN 1
+              WHEN 'unclaimed' THEN 2
+              WHEN 'lost' THEN 3
+              WHEN 'suspended' THEN 4
+              ELSE 99
+            END
+          END ASC NULLS LAST,
+          CASE WHEN v_dir = 'desc' AND v_sort = 'status' THEN
+            CASE f.status
+              WHEN 'active' THEN 1
+              WHEN 'unclaimed' THEN 2
+              WHEN 'lost' THEN 3
+              WHEN 'suspended' THEN 4
+              ELSE 99
+            END
+          END DESC NULLS LAST,
+          CASE WHEN v_dir = 'asc' AND v_sort = 'deleted_at' THEN f.deleted_at END ASC NULLS LAST,
+          CASE WHEN v_dir = 'desc' AND v_sort = 'deleted_at' THEN f.deleted_at END DESC NULLS LAST,
+          CASE WHEN v_dir = 'asc' AND v_sort = 'created_at' THEN f.created_at END ASC NULLS LAST,
+          f.created_at DESC NULLS LAST,
+          f.id ASC
+      ) AS rn
     FROM filtered f
-    ORDER BY
-      CASE WHEN v_dir = 'asc' AND v_sort = 'code' THEN f.code END ASC NULLS LAST,
-      CASE WHEN v_dir = 'desc' AND v_sort = 'code' THEN f.code END DESC NULLS LAST,
-      CASE WHEN v_dir = 'asc' AND v_sort = 'product' THEN f.product END ASC NULLS LAST,
-      CASE WHEN v_dir = 'desc' AND v_sort = 'product' THEN f.product END DESC NULLS LAST,
-      CASE WHEN v_dir = 'asc' AND v_sort = 'owner' THEN f.owner_sort_label END ASC NULLS LAST,
-      CASE WHEN v_dir = 'desc' AND v_sort = 'owner' THEN f.owner_sort_label END DESC NULLS LAST,
-      CASE WHEN v_dir = 'asc' AND v_sort = 'scans' THEN f.scan_count END ASC NULLS LAST,
-      CASE WHEN v_dir = 'desc' AND v_sort = 'scans' THEN f.scan_count END DESC NULLS LAST,
-      CASE WHEN v_dir = 'asc' AND v_sort = 'batch_name' THEN COALESCE(f.batch_name, '') END ASC NULLS LAST,
-      CASE WHEN v_dir = 'desc' AND v_sort = 'batch_name' THEN COALESCE(f.batch_name, '') END DESC NULLS LAST,
-      CASE WHEN v_dir = 'asc' AND v_sort = 'status' THEN f.status END ASC NULLS LAST,
-      CASE WHEN v_dir = 'desc' AND v_sort = 'status' THEN f.status END DESC NULLS LAST,
-      CASE WHEN v_dir = 'asc' AND v_sort = 'deleted_at' THEN f.deleted_at END ASC NULLS LAST,
-      CASE WHEN v_dir = 'desc' AND v_sort = 'deleted_at' THEN f.deleted_at END DESC NULLS LAST,
-      CASE WHEN v_dir = 'asc' AND v_sort = 'created_at' THEN f.created_at END ASC NULLS LAST,
-      f.created_at DESC NULLS LAST
+  ),
+  sorted AS (
+    SELECT *
+    FROM ranked
+    ORDER BY rn
     LIMIT v_page_size OFFSET v_offset
   )
   SELECT COALESCE(

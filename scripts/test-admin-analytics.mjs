@@ -157,6 +157,21 @@ const sqlNoComments = sqlSrc
   .join('\n');
 assert.ok(!/\bip_address\b|\bip_hash\b|\bactor_key\b/i.test(sqlNoComments), 'SQL analytics must never select IP/hash columns');
 
+// Guard against PostgreSQL ROW_NUMBER() OVER () bug where window rank runs before ORDER BY
+for (const sqlFile of [
+  'supabase/migrations/20261203_admin_command_center_analytics.sql',
+  'supabase/migrations/20261204_fix_admin_cards_page_sorting.sql',
+]) {
+  const migrationSrc = fs.readFileSync(path.join(root, sqlFile), 'utf8');
+  assert.ok(!/ROW_NUMBER\(\)\s+OVER\s*\(\s*\)/i.test(migrationSrc), `${sqlFile} must not use empty OVER () before ORDER BY`);
+  assert.ok(/ROW_NUMBER\(\)\s+OVER\s*\(\s*ORDER BY/i.test(migrationSrc), `${sqlFile} must order inside ROW_NUMBER() OVER (ORDER BY ...)`);
+  assert.ok(migrationSrc.includes('CASE f.status'), `${sqlFile} must map status sort rank deterministically`);
+  assert.ok(
+    migrationSrc.includes('REVOKE ALL ON FUNCTION public.get_admin_cards_page(text, text, text, text, text, boolean, text, text, integer, integer) FROM PUBLIC, anon, authenticated;'),
+    `${sqlFile} must lock down get_admin_cards_page permissions`
+  );
+}
+
 const actionsSrc = fs.readFileSync(path.join(root, 'app/actions/admin.ts'), 'utf8');
 assert.ok(actionsSrc.includes('revalidate: 60'), 'Analytics cache must revalidate every 60 seconds');
 assert.ok(actionsSrc.includes('revalidateTag(ANALYTICS_CACHE_TAG, { expire: 0 })'), 'Mutations must invalidate analytics tag');
