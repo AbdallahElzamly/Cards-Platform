@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useEffect, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -23,9 +23,15 @@ import {
   updateReviewCardTargetUrlAction,
 } from '@/app/actions/dashboard';
 import { merchantSignOutAction } from '@/app/actions/auth';
+import {
+  getCardTypeMeta,
+  isGoogleReviewCard,
+  sanitizeVisibleFieldsForCardType,
+} from '@/lib/card-type';
 import { compressAvatarImage } from '@/lib/image-compress';
 import IndividualOnboardingWizard from './IndividualOnboardingWizard';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
+import KuwiSwitch from '@/components/ui/KuwiSwitch';
 import {
   GlossyBarChart,
   GlossyDonutChart,
@@ -192,13 +198,17 @@ export default function UnifiedClientDashboard({
     state: 'idle' | 'saving' | 'saved' | 'error';
     text?: string;
   }>({ state: 'idle' });
-  const [googleReviewExpanded, setGoogleReviewExpanded] = useState<boolean>(
-    Boolean(
-      selectedCard?.product === 'review' ||
-        (selectedCard?.business_card?.google_review_url || selectedSocials.google_review_url || '').trim()
-    )
-  );
+  const visibleFieldsRef = useRef<Record<string, boolean>>({
+    ...PRIVACY_PRESET_FIELDS.full,
+    ...(selectedSocials.visible_fields || {}),
+  });
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!successMsg) return;
+    const t = setTimeout(() => setSuccessMsg(null), 3200);
+    return () => clearTimeout(t);
+  }, [successMsg]);
 
   if (isZeroCardIndividual) {
     return (
@@ -240,18 +250,17 @@ export default function UnifiedClientDashboard({
     setSurfaceTheme(soc.surface_theme || 'obsidian');
     setPrivacyPreset(soc.privacy_preset || 'full');
     setPrivacyModeActive(Boolean(soc.privacy_mode_active));
-    setVisibleFields({
-      ...PRIVACY_PRESET_FIELDS.full,
-      ...(soc.visible_fields || {}),
-    });
+    const nextMap = sanitizeVisibleFieldsForCardType(
+      {
+        ...PRIVACY_PRESET_FIELDS.full,
+        ...(soc.visible_fields || {}),
+      },
+      found?.product
+    );
+    visibleFieldsRef.current = nextMap;
+    setVisibleFields(nextMap);
     setCardStatus(found?.status || 'active');
     setLostModeStatus({ state: 'idle' });
-    setGoogleReviewExpanded(
-      Boolean(
-        found?.product === 'review' ||
-          (found?.business_card?.google_review_url || soc.google_review_url || '').trim()
-      )
-    );
   };
 
   const copyText = (val: string, key: string) => {
@@ -267,14 +276,16 @@ export default function UnifiedClientDashboard({
     bannerText?: string
   ) => {
     if (!selectedCard) return;
-    setVisibleFields(nextFields);
+    const cleanFields = sanitizeVisibleFieldsForCardType(nextFields, selectedCard.product);
+    visibleFieldsRef.current = cleanFields;
+    setVisibleFields(cleanFields);
     setPrivacyPreset(nextPreset);
     setPrivacyModeActive(nextActive);
     setErrorMsg(null);
 
     startTransition(async () => {
       const res = await updateCardPrivacyAction(selectedCard.id, {
-        visibleFields: nextFields,
+        visibleFields: cleanFields,
         preset: nextPreset,
         privacyModeActive: nextActive,
       });
@@ -307,12 +318,19 @@ export default function UnifiedClientDashboard({
     }
   };
 
-  const handleToggleSingleField = (key: string) => {
+  const handleToggleSingleField = (key: string, fieldLabel?: string) => {
+    const current = visibleFieldsRef.current;
+    const nextShown = current[key] === false;
     const nextFields = {
-      ...visibleFields,
-      [key]: visibleFields[key] === false,
+      ...current,
+      [key]: nextShown,
     };
-    persistPrivacyInstant(nextFields, privacyPreset, true);
+    const resolvedLabel =
+      fieldLabel || PRIVACY_FIELD_ITEMS.find((item) => item.key === key)?.label || 'الحقل';
+    const toastText = nextShown
+      ? `تم إظهار ${resolvedLabel} على بطاقتك فوراً.`
+      : `تم إخفاء ${resolvedLabel} من بطاقتك فوراً.`;
+    persistPrivacyInstant(nextFields, privacyPreset, true, toastText);
   };
 
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -395,8 +413,10 @@ export default function UnifiedClientDashboard({
     formData.set('custom_link_url', customLinkUrl);
     formData.set('vodafone_cash', vodafoneCash);
     formData.set('instapay_url', instapayUrl);
-    formData.set('google_review_url', googleReviewUrl);
-    formData.set('tap_opens_google_review', tapOpensGoogleReview ? 'true' : 'false');
+    if (isGoogleReviewCard(selectedCard.product)) {
+      formData.set('google_review_url', googleReviewUrl);
+      formData.set('tap_opens_google_review', tapOpensGoogleReview ? 'true' : 'false');
+    }
     formData.set('avatar_url', avatarUrl);
     formData.set('surface_theme', surfaceTheme);
     formData.set(
@@ -625,10 +645,10 @@ export default function UnifiedClientDashboard({
     });
   }
 
-  const showGoogleReviewControls =
-    selectedCard?.product === 'review' || Boolean(googleReviewUrl.trim());
+  const canUseGoogleReview = isGoogleReviewCard(selectedCard?.product);
+  const selectedCardTypeMeta = getCardTypeMeta(selectedCard?.product);
   const activePrivacyFieldItems = PRIVACY_FIELD_ITEMS.filter(
-    (item) => item.key !== 'google_review_url' || showGoogleReviewControls
+    (item) => item.key !== 'google_review_url' || canUseGoogleReview
   );
 
   return (
@@ -792,11 +812,11 @@ export default function UnifiedClientDashboard({
             <div className="kuwi-glass p-4 sm:p-5 rounded-3xl flex flex-col gap-3.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 {allManageableCards.length > 1 ? (
-                  <div className="flex-1 min-w-0">
+                  <div className="flex-1 min-w-0 flex items-center gap-2">
                     <select
                       value={selectedCard.id}
                       onChange={(e) => handleCardSelect(e.target.value)}
-                      className="w-full px-3.5 py-2 text-xs font-mono font-bold kuwi-input"
+                      className="flex-1 min-w-0 px-3.5 py-2 text-xs font-mono font-bold kuwi-input"
                     >
                       {allManageableCards.map((c) => (
                         <option key={c.id} value={c.id} className="bg-[#13131A] text-white">
@@ -804,10 +824,22 @@ export default function UnifiedClientDashboard({
                         </option>
                       ))}
                     </select>
+                    <span
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full border text-[11px] font-bold shrink-0 ${selectedCardTypeMeta.badgeClass}`}
+                    >
+                      {selectedCardTypeMeta.shortLabelAr}
+                    </span>
                   </div>
                 ) : (
                   <div className="min-w-0">
-                    <span className="text-xs text-[#9A9AB0] block">رابط بطاقتك النشطة</span>
+                    <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                      <span className="text-xs text-[#9A9AB0]">رابط بطاقتك النشطة</span>
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${selectedCardTypeMeta.badgeClass}`}
+                      >
+                        {selectedCardTypeMeta.shortLabelAr}
+                      </span>
+                    </div>
                     <span className="text-xs font-mono text-[#C8C8D6] truncate block" dir="ltr">
                       {cardPublicUrl}
                     </span>
@@ -891,24 +923,15 @@ export default function UnifiedClientDashboard({
               </div>
 
               {quickPrivacyOpen && (
-                <div className="pt-2 border-t border-white/10 flex flex-wrap gap-1.5">
-                  {activePrivacyFieldItems.map((item) => {
-                    const shown = visibleFields[item.key] !== false;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => handleToggleSingleField(item.key)}
-                        className={`min-h-[44px] px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                          shown
-                            ? 'bg-[#7C3AED]/25 border-[#7C3AED] text-white'
-                            : 'bg-white/5 border-white/10 text-[#9A9AB0] line-through'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    );
-                  })}
+                <div className="pt-2.5 border-t border-white/10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {activePrivacyFieldItems.map((item) => (
+                    <KuwiSwitch
+                      key={item.key}
+                      checked={visibleFields[item.key] !== false}
+                      onChange={() => handleToggleSingleField(item.key, item.label)}
+                      label={item.label}
+                    />
+                  ))}
                 </div>
               )}
             </div>
@@ -969,7 +992,7 @@ export default function UnifiedClientDashboard({
                     wow={selectedAnalytics.visitsWoW}
                   />
 
-                  {showGoogleReviewControls && (
+                  {canUseGoogleReview && (
                     <div className="kuwi-glass rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-center gap-3">
                         <span className="w-10 h-10 rounded-2xl bg-[#7C3AED]/25 border border-[#7C3AED]/45 text-[#C8FF2E] flex items-center justify-center shrink-0">
@@ -1149,9 +1172,17 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">
-                            نبذة تعريفية قصيرة
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">
+                              نبذة تعريفية قصيرة
+                            </label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء النبذة التعريفية"
+                              checked={visibleFields.bio !== false}
+                              onChange={() => handleToggleSingleField('bio', 'النبذة التعريفية')}
+                            />
+                          </div>
                           <textarea
                             rows={2}
                             value={bio}
@@ -1167,9 +1198,17 @@ export default function UnifiedClientDashboard({
                       <h2 className="text-lg font-black text-white">2. بيانات التواصل</h2>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">
-                            رقم الموبايل الأساسي
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">
+                              رقم الموبايل الأساسي
+                            </label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء رقم الموبايل الأساسي"
+                              checked={visibleFields.phone !== false}
+                              onChange={() => handleToggleSingleField('phone', 'الموبايل الأساسي')}
+                            />
+                          </div>
                           <input
                             type="tel"
                             dir="ltr"
@@ -1179,9 +1218,17 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">
-                            رقم موبايل إضافي (اختياري)
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">
+                              رقم موبايل إضافي (اختياري)
+                            </label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء رقم الموبايل الإضافي"
+                              checked={visibleFields.phone2 !== false}
+                              onChange={() => handleToggleSingleField('phone2', 'الموبايل الإضافي')}
+                            />
+                          </div>
                           <input
                             type="tel"
                             dir="ltr"
@@ -1191,9 +1238,17 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">
-                            رقم الواتساب
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">
+                              رقم الواتساب
+                            </label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء الواتساب"
+                              checked={visibleFields.whatsapp !== false}
+                              onChange={() => handleToggleSingleField('whatsapp', 'الواتساب')}
+                            />
+                          </div>
                           <input
                             type="tel"
                             dir="ltr"
@@ -1203,9 +1258,17 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">
-                            البريد الإلكتروني
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">
+                              البريد الإلكتروني
+                            </label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء البريد الإلكتروني"
+                              checked={visibleFields.email !== false}
+                              onChange={() => handleToggleSingleField('email', 'البريد الإلكتروني')}
+                            />
+                          </div>
                           <input
                             type="email"
                             dir="ltr"
@@ -1215,9 +1278,17 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">
-                            الموقع الإلكتروني
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">
+                              الموقع الإلكتروني
+                            </label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء الموقع الإلكتروني"
+                              checked={visibleFields.website !== false}
+                              onChange={() => handleToggleSingleField('website', 'الموقع الإلكتروني')}
+                            />
+                          </div>
                           <input
                             type="text"
                             dir="ltr"
@@ -1248,7 +1319,15 @@ export default function UnifiedClientDashboard({
                       <h2 className="text-lg font-black text-white">3. الحسابات الاجتماعية</h2>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">LinkedIn</label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">LinkedIn</label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء LinkedIn"
+                              checked={visibleFields.linkedin !== false}
+                              onChange={() => handleToggleSingleField('linkedin', 'LinkedIn')}
+                            />
+                          </div>
                           <input
                             type="text"
                             dir="ltr"
@@ -1259,7 +1338,15 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">Instagram</label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">Instagram</label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء Instagram"
+                              checked={visibleFields.instagram !== false}
+                              onChange={() => handleToggleSingleField('instagram', 'Instagram')}
+                            />
+                          </div>
                           <input
                             type="text"
                             dir="ltr"
@@ -1270,7 +1357,15 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">Facebook</label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">Facebook</label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء Facebook"
+                              checked={visibleFields.facebook !== false}
+                              onChange={() => handleToggleSingleField('facebook', 'Facebook')}
+                            />
+                          </div>
                           <input
                             type="text"
                             dir="ltr"
@@ -1281,7 +1376,15 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">TikTok</label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">TikTok</label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء TikTok"
+                              checked={visibleFields.tiktok !== false}
+                              onChange={() => handleToggleSingleField('tiktok', 'TikTok')}
+                            />
+                          </div>
                           <input
                             type="text"
                             dir="ltr"
@@ -1292,7 +1395,15 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">Telegram</label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">Telegram</label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء Telegram"
+                              checked={visibleFields.telegram !== false}
+                              onChange={() => handleToggleSingleField('telegram', 'Telegram')}
+                            />
+                          </div>
                           <input
                             type="text"
                             dir="ltr"
@@ -1341,14 +1452,22 @@ export default function UnifiedClientDashboard({
                       </div>
                     </section>
 
-                    {/* Section 4: Payments & Optional Commercial Google Review Link */}
+                    {/* Section 4: Payments & Review Link (Review card only) */}
                     <section className="kuwi-glass rounded-3xl p-5 sm:p-6 flex flex-col gap-4">
                       <h2 className="text-lg font-black text-white">4. الدفع والتحويل السريع</h2>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">
-                            محفظة فودافون كاش
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">
+                              محفظة فودافون كاش
+                            </label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء فودافون كاش"
+                              checked={visibleFields.vodafone_cash !== false}
+                              onChange={() => handleToggleSingleField('vodafone_cash', 'فودافون كاش')}
+                            />
+                          </div>
                           <input
                             type="text"
                             dir="ltr"
@@ -1359,9 +1478,17 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-bold text-[#C8C8D6] mb-1">
-                            رابط InstaPay
-                          </label>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-xs font-bold text-[#C8C8D6]">
+                              رابط InstaPay
+                            </label>
+                            <KuwiSwitch
+                              compact
+                              label="إظهار أو إخفاء InstaPay"
+                              checked={visibleFields.instapay !== false}
+                              onChange={() => handleToggleSingleField('instapay', 'InstaPay')}
+                            />
+                          </div>
                           <input
                             type="text"
                             dir="ltr"
@@ -1372,49 +1499,41 @@ export default function UnifiedClientDashboard({
                           />
                         </div>
 
-                        <div className="sm:col-span-2 pt-3 border-t border-white/10 flex flex-col gap-2.5">
-                          <button
-                            type="button"
-                            onClick={() => setGoogleReviewExpanded((v) => !v)}
-                            className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-2 text-right cursor-pointer"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-[#C8C8D6]">
-                                خيار إضافي للنشاطات التجارية (كافيه، عيادة، مطعم): رابط تقييمات جوجل
+                        {canUseGoogleReview && (
+                          <div className="sm:col-span-2 pt-3 border-t border-white/10 flex flex-col gap-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-white">
+                                  رابط تقييم جوجل للنشاط التجاري
+                                </div>
+                                <div className="text-[11px] text-[#9A9AB0] mt-0.5">
+                                  خاص ببطاقات تقييم جوجل للكافيهات والمطاعم والعيادات.
+                                </div>
                               </div>
-                              <div className="text-[11px] text-[#9A9AB0] mt-0.5">
-                                للكارت الشخصي سيبه فاضي وهيفتح البروفايل عادي.
-                              </div>
-                            </div>
-                            <span className="text-xs font-bold text-[#C8FF2E] shrink-0">
-                              {googleReviewExpanded ? 'إخفاء' : 'إظهار'}
-                            </span>
-                          </button>
-
-                          {googleReviewExpanded && (
-                            <div className="flex flex-col gap-2.5 pt-1">
-                              <input
-                                type="url"
-                                dir="ltr"
-                                value={googleReviewUrl}
-                                onChange={(e) => setGoogleReviewUrl(e.target.value)}
-                                placeholder="https://g.page/r/..."
-                                className="w-full px-4 py-2.5 text-xs font-mono text-left kuwi-input"
+                              <KuwiSwitch
+                                compact
+                                label="إظهار أو إخفاء رابط تقييم جوجل"
+                                checked={visibleFields.google_review_url !== false}
+                                onChange={() =>
+                                  handleToggleSingleField('google_review_url', 'رابط تقييم جوجل')
+                                }
                               />
-                              <label className="min-h-[44px] px-3.5 py-2 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-3 cursor-pointer">
-                                <span className="text-xs text-[#C8C8D6]">
-                                  توجيه لمسة الكارت (NFC/QR) مباشرة لصفحة تقييم جوجل بدل البروفايل
-                                </span>
-                                <input
-                                  type="checkbox"
-                                  checked={tapOpensGoogleReview}
-                                  onChange={(e) => setTapOpensGoogleReview(e.target.checked)}
-                                  className="w-5 h-5 accent-[#C8FF2E] cursor-pointer shrink-0"
-                                />
-                              </label>
                             </div>
-                          )}
-                        </div>
+                            <input
+                              type="url"
+                              dir="ltr"
+                              value={googleReviewUrl}
+                              onChange={(e) => setGoogleReviewUrl(e.target.value)}
+                              placeholder="https://g.page/r/..."
+                              className="w-full px-4 py-2.5 text-xs font-mono text-left kuwi-input"
+                            />
+                            <KuwiSwitch
+                              label="توجيه لمسة الكارت (NFC/QR) مباشرة لصفحة التقييم بدل البروفايل"
+                              checked={tapOpensGoogleReview}
+                              onChange={(next) => setTapOpensGoogleReview(next)}
+                            />
+                          </div>
+                        )}
                       </div>
                     </section>
 
@@ -1543,31 +1662,15 @@ export default function UnifiedClientDashboard({
                 </div>
 
                 {/* Per-field 1-tap show/hide switches */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
-                  {activePrivacyFieldItems.map(({ key, label }) => {
-                    const shown = visibleFields[key] !== false;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => handleToggleSingleField(key)}
-                        className={`min-h-[48px] px-3 py-2.5 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer ${
-                          shown
-                            ? 'bg-[#C8FF2E]/12 border-[#C8FF2E]/45 text-white'
-                            : 'bg-white/[0.03] border-white/10 text-[#9A9AB0]'
-                        }`}
-                      >
-                        <span className="truncate min-w-0">{label}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] shrink-0 ${
-                            shown ? 'bg-[#C8FF2E] text-[#0B0B0F]' : 'bg-white/10 text-[#C8C8D6]'
-                          }`}
-                        >
-                          {shown ? 'ظاهر' : 'مخفي'}
-                        </span>
-                      </button>
-                    );
-                  })}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {activePrivacyFieldItems.map(({ key, label }) => (
+                    <KuwiSwitch
+                      key={key}
+                      checked={visibleFields[key] !== false}
+                      onChange={() => handleToggleSingleField(key, label)}
+                      label={label}
+                    />
+                  ))}
                 </div>
               </div>
 
@@ -1651,27 +1754,18 @@ export default function UnifiedClientDashboard({
                 )}
               </div>
 
-              {/* Optional Commercial Google Review Link (Collapsed by default on personal cards) */}
-              <div className="kuwi-glass p-5 sm:p-7 rounded-3xl flex flex-col gap-4">
-                <button
-                  type="button"
-                  onClick={() => setGoogleReviewExpanded((v) => !v)}
-                  className="w-full flex items-center justify-between gap-3 text-right cursor-pointer"
-                >
+              {/* Commercial Google Review Link (Review cards only) */}
+              {canUseGoogleReview && (
+                <div className="kuwi-glass p-5 sm:p-7 rounded-3xl flex flex-col gap-4">
                   <div>
                     <h3 className="text-base font-black text-white">
-                      لأصحاب النشاطات التجارية (كافيه، عيادة، مطعم): رابط تقييم جوجل
+                      إعدادات رابط تقييم جوجل للنشاط التجاري
                     </h3>
-                    <p className="text-xs text-[#C8C8D6] mt-0.5 leading-relaxed">
-                      للكارت الشخصي سيبه فاضي وهيفتح البروفايل عادي. الخانة دي لعملاء KUWI من أصحاب المطاعم والعيادات عشان الكارت يفتح صفحة التقييم مباشرة.
+                    <p className="text-xs text-[#C8C8D6] mt-1 leading-relaxed">
+                      مخصص لعملاء KUWI من الكافيهات والمطاعم والعيادات لفتح صفحة التقييم مباشرة بلمسة واحدة.
                     </p>
                   </div>
-                  <span className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-[#C8FF2E] shrink-0">
-                    {googleReviewExpanded ? 'إخفاء' : 'إعداد'}
-                  </span>
-                </button>
 
-                {googleReviewExpanded && (
                   <form onSubmit={handleSaveGoogleReview} className="flex flex-col gap-3 pt-2 border-t border-white/10">
                     <input
                       type="url"
@@ -1681,17 +1775,11 @@ export default function UnifiedClientDashboard({
                       placeholder="https://g.page/r/..."
                       className="w-full px-4 py-2.5 text-sm font-mono text-left kuwi-input"
                     />
-                    <label className="min-h-[46px] px-4 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-3 cursor-pointer">
-                      <span className="text-xs font-bold text-white">
-                        افتح رابط تقييم جوجل فوراً عند لمسة الكارت (بدل البروفايل)
-                      </span>
-                      <input
-                        type="checkbox"
-                        checked={tapOpensGoogleReview}
-                        onChange={(e) => setTapOpensGoogleReview(e.target.checked)}
-                        className="w-5 h-5 accent-[#C8FF2E] cursor-pointer shrink-0"
-                      />
-                    </label>
+                    <KuwiSwitch
+                      label="افتح رابط تقييم جوجل فوراً عند لمسة الكارت (بدل البروفايل)"
+                      checked={tapOpensGoogleReview}
+                      onChange={(next) => setTapOpensGoogleReview(next)}
+                    />
                     <button
                       type="submit"
                       disabled={isPending}
@@ -1700,8 +1788,8 @@ export default function UnifiedClientDashboard({
                       حفظ رابط جوجل
                     </button>
                   </form>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -2064,7 +2152,7 @@ export default function UnifiedClientDashboard({
           className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] lg:bottom-6 inset-x-3.5 z-50 max-w-md mx-auto pointer-events-auto"
         >
           <div
-            className={`kuwi-glass-strong rounded-2xl px-4 py-3 border shadow-2xl flex items-center justify-between gap-3 text-xs font-bold ${
+            className={`bg-[#14141F]/95 backdrop-blur-xl rounded-2xl px-4 py-3 border shadow-2xl flex items-center justify-between gap-3 text-xs font-bold ${
               errorMsg
                 ? 'border-rose-500/60 text-rose-200'
                 : 'border-[#C8FF2E]/60 text-[#C8FF2E]'

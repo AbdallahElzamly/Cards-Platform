@@ -79,6 +79,7 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
     id: string;
     owner_id: string | null;
     status: string;
+    product?: string | null;
     deleted_at?: string | null;
   };
   let parentCard: ParentCardRef | null = null;
@@ -141,6 +142,7 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
     <SmartBusinessCardClient
       card={card as BusinessCard}
       cardId={card.card_id}
+      cardProduct={parentCard?.product || 'business'}
       isOwner={isOwner}
       isLost={isLost}
       isActivatedJustNow={sp.activated === '1'}

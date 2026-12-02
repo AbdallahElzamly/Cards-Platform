@@ -24,6 +24,7 @@ import {
   serializeAdminCardsSearchParams,
 } from '@/lib/admin-cards-query';
 import AdminDeleteModal from '@/components/admin/AdminDeleteModal';
+import { getCardTypeMeta } from '@/lib/card-type';
 import {
   AlertTriangleIcon,
   CheckIcon,
@@ -1041,7 +1042,17 @@ export default function AdminCardsInventorySection({
                           </td>
 
                           <td className="py-3 px-3 font-semibold text-white whitespace-nowrap">
-                            {PRODUCT_LABELS[card.product]}
+                            {(() => {
+                              const meta = getCardTypeMeta(card.product);
+                              return (
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-bold whitespace-nowrap ${meta.badgeClass}`}
+                                  title={meta.labelAr}
+                                >
+                                  {meta.shortLabelAr}
+                                </span>
+                              );
+                            })()}
                           </td>
 
                           <td className="py-3 px-3 min-w-[180px]">
@@ -1296,8 +1307,10 @@ export default function AdminCardsInventorySection({
                           <span className="font-mono font-black text-base text-[#C8FF2E] block leading-tight" dir="ltr">
                             {card.code}
                           </span>
-                          <span className="text-[11px] font-semibold text-[#C8C8D6]">
-                            {PRODUCT_LABELS[card.product]}
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full border text-[10px] font-bold mt-1 ${getCardTypeMeta(card.product).badgeClass}`}
+                          >
+                            {getCardTypeMeta(card.product).shortLabelAr}
                           </span>
                         </div>
                       </div>

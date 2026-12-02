@@ -185,6 +185,8 @@ export default function AdminBatchDashboard({
   const [facebook, setFacebook] = useState('');
   const [bio, setBio] = useState('');
   const [surfaceTheme, setSurfaceTheme] = useState<CardSurfaceTheme>('obsidian');
+  const [clientCardType, setClientCardType] = useState<'business' | 'review'>('business');
+  const [clientGoogleReviewUrl, setClientGoogleReviewUrl] = useState('');
   const [createdResult, setCreatedResult] = useState<{ code: string; slug: string } | null>(null);
 
   // Inline Drawers for Companies
@@ -889,6 +891,57 @@ export default function AdminBatchDashboard({
               </div>
 
               <form onSubmit={handleProvisionIndividual} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label htmlFor="admin-client-card-type" className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
+                    نوع الكارت (يحدد الأدوات الظاهرة في لوحة العميل) *
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClientCardType('business');
+                        setClientGoogleReviewUrl('');
+                      }}
+                      className={`min-h-[46px] px-4 py-2.5 rounded-xl border text-xs font-bold text-right transition cursor-pointer ${
+                        clientCardType === 'business'
+                          ? 'bg-[#C8FF2E]/15 text-[#C8FF2E] border-[#C8FF2E]'
+                          : 'bg-[#13131A] text-[#C8C8D6] border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      كارت شخصي / أعمال (بروفايل رقمي — بدون تقييم جوجل)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setClientCardType('review')}
+                      className={`min-h-[46px] px-4 py-2.5 rounded-xl border text-xs font-bold text-right transition cursor-pointer ${
+                        clientCardType === 'review'
+                          ? 'bg-[#7C3AED] text-white border-[#7C3AED]'
+                          : 'bg-[#13131A] text-[#C8C8D6] border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      كارت تقييم جوجل (للمطاعم والعيادات والكافيهات)
+                    </button>
+                  </div>
+                  <input id="admin-client-card-type" type="hidden" name="product" value={clientCardType} />
+                </div>
+
+                {clientCardType === 'review' && (
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
+                      رابط تقييمات جوجل للنشاط التجاري
+                    </label>
+                    <input
+                      type="url"
+                      name="google_review_url"
+                      dir="ltr"
+                      value={clientGoogleReviewUrl}
+                      onChange={(e) => setClientGoogleReviewUrl(e.target.value)}
+                      placeholder="https://g.page/r/..."
+                      className="w-full min-h-[46px] px-3.5 py-2.5 text-sm font-mono text-left kuwi-input"
+                    />
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-semibold text-[#C8C8D6] mb-1.5">
                     اسم العميل الكامل *
