@@ -274,8 +274,14 @@ export default function AdminCardsInventorySection({
   const totalItems = pageData.totalCount;
   const totalPages = Math.max(1, pageData.totalPages);
   const currentPage = Math.min(Math.max(1, pageData.page), totalPages);
-  const startIndex = totalItems === 0 ? 0 : (currentPage - 1) * pageData.pageSize + 1;
-  const endIndex = Math.min(totalItems, startIndex + pageData.items.length - 1);
+  const startIndex =
+    totalItems === 0 || pageData.items.length === 0
+      ? 0
+      : (currentPage - 1) * pageData.pageSize + 1;
+  const endIndex =
+    totalItems === 0 || pageData.items.length === 0
+      ? 0
+      : Math.min(totalItems, startIndex + pageData.items.length - 1);
   const paged = {
     items: pageData.items,
     totalItems,
