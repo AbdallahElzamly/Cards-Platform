@@ -18,9 +18,17 @@ import {
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'كارت الأعمال الذكي للأفراد من KUWI — رقمك بيتحفظ في ثانية على آيفون وأندرويد',
+  title: 'كارت الأعمال الذكي للأفراد من KUWI — رقمك بيتحفظ في ثانية بلمسة NFC أو QR',
   description:
-    'استبدل الكروت الورقية بكارت KUWI الذكي (NFC + QR): شغال على آيفون وأندرويد بدون اشتراك سنوي، بيحفظ رقمين وواتساب وسوشيال بضغطة واحدة مع ضمان 365 يوم.',
+    'استبدل الكروت الورقية بكارت KUWI الذكي (NFC + QR): شغال بـ NFC على iPhone XR+ وأندرويد الداعم، ومعاه QR لكاميرا الموبايلات التانية بدون اشتراك سنوي، وضمان 365 يوم.',
+  openGraph: {
+    type: 'website',
+    locale: 'ar_EG',
+    siteName: 'KUWI',
+    title: 'كارت KUWI الشخصي الذكي للأفراد والمهنيين في مصر',
+    description:
+      'شارك رقمك وواتسابك وحساباتك في ثانية بلمسة واحدة — بتدفع 300 ج.م مرة واحدة بس وبضمان سنة كاملة.',
+  },
 };
 
 export default async function IndividualsLandingPage() {
@@ -93,14 +101,14 @@ export default async function IndividualsLandingPage() {
           <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 flex flex-col gap-5">
               <span className="self-start px-3.5 py-1.5 rounded-full bg-[#7C3AED]/20 border border-[#7C3AED]/40 text-[#C8FF2E] text-xs font-bold">
-                88% من الكروت الورقية بتترمي في أول أسبوع
+                أغلب الكروت الورقية بتضيع في أول أسبوع — كارت واحد يكفيك للأبد
               </span>
               <h1 className="text-3xl sm:text-5xl font-black leading-tight text-white" style={{ textWrap: 'balance' }}>
-                لمست الكارت لعميل معاه آيفون وما اتحفظش رقمك؟{' '}
-                <span className="text-[#C8FF2E]">أو طلع عليه اشتراك سنوي؟</span>
+                انطباعك الأول في الشغل يستاهل كارت{' '}
+                <span className="text-[#C8FF2E]">يحفظ رقمك في ثانيتين</span>
               </h1>
               <p className="text-base text-[#C8C8D6] leading-relaxed">
-                مع <strong className="text-white">KUWI الذكي للأفراد</strong> المشكلتين انتهوا للأبد: الكارت بيفتح صفحة ويب سريعة فيها زر حفظ رقمك على الآيفون والأندرويد في ثانيتين، وتقدر تعدّل أرقامك أو تخفي حساباتك بضغطة زر من غير أي اشتراك سنوي.
+                مع <strong className="text-white">كارت KUWI الشخصي (NFC + QR)</strong>، عميلك يقرّب الكارت من موبايله أو يصوّر الـ QR، فصفحتك تفتح فوراً بزر حفظ جهة الاتصال بدون ما يحمّل تطبيقات وبدون ما تدفع اشتراك سنوي.
               </p>
 
               {/* ONE Dominant Hero CTA */}

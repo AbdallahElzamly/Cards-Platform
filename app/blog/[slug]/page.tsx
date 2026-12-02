@@ -3,10 +3,15 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import SiteNavbar from '@/components/ui/SiteNavbar';
 import SiteFooter from '@/components/ui/SiteFooter';
+import { getIsAuthenticated } from '@/lib/auth-status';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { getBlogArticleBySlug } from '@/lib/blog-content';
+import { getBlogArticleBySlug as getStaticBlogArticleBySlug } from '@/lib/blog-content';
+import {
+  BLOG_ARTICLES,
+  getBlogArticleBySlug as getRichBlogArticleBySlug,
+} from '@/lib/blog-articles';
 import { BlogPostRecord } from '@/types/smart-cards';
-import { ArrowUpLeftIcon } from '@/components/ui/Icons';
+import { ArrowUpLeftIcon, CheckIcon } from '@/components/ui/Icons';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,8 +19,44 @@ interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
 }
 
-async function resolveArticle(slug: string) {
-  const staticPost = getBlogArticleBySlug(slug);
+export function generateStaticParams() {
+  return BLOG_ARTICLES.map((article) => ({ slug: article.slug }));
+}
+
+interface ResolvedArticle {
+  title: string;
+  excerpt: string;
+  category: string;
+  publishedAt: string;
+  readTimeLabel?: string;
+  sections: Array<{
+    heading: string;
+    paragraphs: string[];
+    bullets?: string[];
+    callout?: string;
+  }>;
+  paragraphs: string[];
+  ctaHref: string;
+  ctaLabel: string;
+}
+
+async function resolveArticle(slug: string): Promise<ResolvedArticle | null> {
+  const richPost = getRichBlogArticleBySlug(slug);
+  if (richPost) {
+    return {
+      title: richPost.title,
+      excerpt: richPost.intro,
+      category: richPost.audience,
+      publishedAt: richPost.publishedAt,
+      readTimeLabel: `${richPost.readTimeMinutes} دقائق قراءة`,
+      sections: richPost.sections,
+      paragraphs: [],
+      ctaHref: richPost.ctaHref,
+      ctaLabel: richPost.ctaLabel,
+    };
+  }
+
+  const staticPost = getStaticBlogArticleBySlug(slug);
   if (staticPost) {
     return {
       title: staticPost.title,
@@ -23,7 +64,9 @@ async function resolveArticle(slug: string) {
       category: staticPost.category,
       publishedAt: staticPost.publishedAt,
       sections: staticPost.sections,
-      paragraphs: [] as string[],
+      paragraphs: [],
+      ctaHref: '/start',
+      ctaLabel: 'أنشئ بروفايلك في 30 ثانية',
     };
   }
 
@@ -42,11 +85,13 @@ async function resolveArticle(slug: string) {
         excerpt: post.excerpt,
         category: post.category,
         publishedAt: (post.published_at || post.created_at).slice(0, 10),
-        sections: [] as Array<{ heading: string; paragraphs: string[] }>,
+        sections: [],
         paragraphs: post.content_markdown
           .split(/\n{2,}/)
           .map((p) => p.replace(/^#+\s*/, '').trim())
           .filter(Boolean),
+        ctaHref: '/start',
+        ctaLabel: 'أنشئ بروفايلك في 30 ثانية',
       };
     }
   } catch {
@@ -58,6 +103,20 @@ async function resolveArticle(slug: string) {
 
 export async function generateMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
   const { slug } = await params;
+  const rich = getRichBlogArticleBySlug(slug);
+  if (rich) {
+    return {
+      title: rich.metaTitle,
+      description: rich.metaDescription,
+      openGraph: {
+        type: 'article',
+        locale: 'ar_EG',
+        siteName: 'KUWI',
+        title: rich.metaTitle,
+        description: rich.metaDescription,
+      },
+    };
+  }
   const article = await resolveArticle(slug);
   if (!article) return { title: 'المقال غير موجود | KUWI' };
   return {
@@ -68,20 +127,34 @@ export async function generateMetadata({ params }: BlogPostPageProps): Promise<M
 
 export default async function BlogArticlePage({ params }: BlogPostPageProps) {
   const { slug } = await params;
-  const article = await resolveArticle(slug);
+  const [article, isAuthenticated] = await Promise.all([
+    resolveArticle(slug),
+    getIsAuthenticated(),
+  ]);
   if (!article) notFound();
 
   return (
     <div className="min-h-screen kuwi-ambient-bg text-white font-sans antialiased flex flex-col" dir="rtl">
-      <SiteNavbar />
+      <SiteNavbar
+        activePath="/blog"
+        isAuthenticated={isAuthenticated}
+        ctaHref={article.ctaHref}
+        ctaLabel={article.ctaLabel}
+      />
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 flex flex-col gap-7">
-        <div className="flex items-center gap-2 text-xs text-[#9A9AB0]">
-          <Link href="/blog" className="hover:text-[#C8FF2E] font-bold">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#9A9AB0]">
+          <Link href="/blog" className="hover:text-[#C8FF2E] font-bold min-h-[44px] inline-flex items-center">
             المدونة
           </Link>
           <span>/</span>
           <span className="text-[#C8FF2E] font-bold">{article.category}</span>
+          {article.readTimeLabel && (
+            <>
+              <span>•</span>
+              <span>{article.readTimeLabel}</span>
+            </>
+          )}
         </div>
 
         <article className="kuwi-glass rounded-3xl p-6 sm:p-9 flex flex-col gap-6">
@@ -107,6 +180,21 @@ export default async function BlogArticlePage({ params }: BlogPostPageProps) {
                       {p}
                     </p>
                   ))}
+                  {sec.bullets && (
+                    <ul className="space-y-2 pt-1">
+                      {sec.bullets.map((b) => (
+                        <li key={b} className="flex items-start gap-2.5 text-sm text-white leading-relaxed">
+                          <CheckIcon size={16} className="text-[#C8FF2E] shrink-0 mt-1" />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {sec.callout && (
+                    <div className="mt-2 p-4 rounded-2xl bg-[#7C3AED]/15 border border-[#7C3AED]/45 text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">
+                      {sec.callout}
+                    </div>
+                  )}
                 </section>
               ))}
             </div>
@@ -128,10 +216,10 @@ export default async function BlogArticlePage({ params }: BlogPostPageProps) {
               رجوع لكل المقالات
             </Link>
             <Link
-              href="/start"
+              href={article.ctaHref}
               className="min-h-[44px] px-5 py-2 kuwi-cta-lime rounded-xl text-xs inline-flex items-center gap-1.5"
             >
-              <span>أنشئ بروفايلك في 30 ثانية</span>
+              <span>{article.ctaLabel}</span>
               <ArrowUpLeftIcon size={14} />
             </Link>
           </div>

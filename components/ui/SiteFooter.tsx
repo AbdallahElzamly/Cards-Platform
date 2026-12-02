@@ -19,6 +19,7 @@ const PRODUCT_LINKS = [
   { href: '/business', label: 'الشركات' },
   { href: '/restaurants', label: 'ولاء المطاعم' },
   { href: '/google-reviews', label: 'تقييمات جوجل' },
+  { href: '/blog', label: 'المدونة' },
 ];
 
 const MARKETING_AND_LEGAL_ROUTES = new Set([

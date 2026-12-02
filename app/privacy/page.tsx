@@ -30,6 +30,15 @@ export default async function PrivacyPage() {
             </p>
           </header>
 
+          <div className="p-4 sm:p-5 rounded-2xl bg-[#7C3AED]/15 border border-[#7C3AED]/40 flex flex-col gap-2">
+            <div className="text-xs font-black text-[#C8FF2E]">ملخص سريع بالبلدي</div>
+            <ul className="space-y-1.5 text-xs text-[#C8C8D6] list-disc pr-4 leading-relaxed">
+              <li>إحنا مش بنبيع بياناتك ولا بنشاركها مع شركات إعلانات أبداً.</li>
+              <li>لما زائر يكتب رقمه في كارتك، الرقم بيوصلك إنت لوحدك عشان ترد عليه.</li>
+              <li>في أي وقت تحب تمسح بياناتك أو تقفل حسابك، بننفذ طلبك خلال 7–14 يوم عمل بالكتير.</li>
+            </ul>
+          </div>
+
           <section className="flex flex-col gap-2.5">
             <h2 className="text-base sm:text-lg font-black text-[#C8FF2E]">1. المتحكم في البيانات (Data Controller)</h2>
             <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">

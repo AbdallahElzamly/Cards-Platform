@@ -121,12 +121,12 @@ export default function MerchantLoginForm({
 
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-white mb-1.5" style={{ textWrap: 'balance' }}>
-            {mode === 'signup' ? 'افتح حساب كارتك الذكي في ثانية' : 'ادخل على حسابك في KUWI'}
+            {mode === 'signup' ? 'افتح حساب كارتك الذكي في دقيقة' : 'أهلاً بيك في حسابك على KUWI'}
           </h1>
           <p className="text-sm text-[#C8C8D6] leading-relaxed" style={{ textWrap: 'pretty' }}>
             {mode === 'signup'
-              ? 'سجل بالإيميل وكلمة السر أو بحساب Google وابدأ تجهيز بطاقتك فوراً.'
-              : 'ادخل عشان تعدّل بياناتك، تشوف زياراتك، وتتحكم في الخصوصية.'}
+              ? 'ابدأ بحساب Google أو الإيميل وجهّز صفحتك ومواعيدك وأرقامك فوراً قبل ما الكارت يوصلك.'
+              : 'ادخل عشان تعدّل أرقامك، تتابع الزيارات، وتتحكم في اللي يظهر على بطاقتك بضغطة زر.'}
           </p>
         </div>
 
