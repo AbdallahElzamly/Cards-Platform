@@ -4,7 +4,6 @@ import React, { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  AdminCardSummary,
   AdminLoyaltyProgramSummary,
   adminRotateLoyaltyPinAction,
   assignLoyaltyProgramOwnerAction,
@@ -23,17 +22,15 @@ import {
 
 interface AdminLoyaltyPanelProps {
   programs: AdminLoyaltyProgramSummary[];
-  cards: AdminCardSummary[];
   origin: string;
-  onExportCards: (targetCards: AdminCardSummary[], filenamePrefix: string) => void;
+  onExportLoyaltyCards: (slug: string, batchName: string) => void;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
 export default function AdminLoyaltyPanel({
   programs,
-  cards,
   origin,
-  onExportCards,
+  onExportLoyaltyCards,
   onNotify,
 }: AdminLoyaltyPanelProps) {
   const router = useRouter();
@@ -464,11 +461,6 @@ export default function AdminLoyaltyPanel({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {filteredPrograms.map((prog) => {
               const expectedBatch = `LOYALTY-${prog.slug.toUpperCase().slice(0, 20)}`;
-              const progCards = cards.filter(
-                (c) =>
-                  c.product === 'loyalty' &&
-                  (c.target_url === `/l/${prog.slug}` || c.batch_name === expectedBatch)
-              );
 
               return (
                 <article
@@ -618,16 +610,16 @@ export default function AdminLoyaltyPanel({
                       className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#13131A] hover:bg-[#1B1B26] border border-white/15 text-xs font-bold text-[#C8C8D6] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <QrCodeIcon size={14} className="text-[#C8FF2E]" />
-                      <span>توليد كروت طاولات ({progCards.length})</span>
+                      <span>توليد كروت طاولات ({prog.linked_cards_count})</span>
                     </button>
 
-                    {progCards.length > 0 && (
+                    {prog.linked_cards_count > 0 && (
                       <button
                         type="button"
-                        onClick={() => onExportCards(progCards, `loyalty-${prog.slug}`)}
+                        onClick={() => onExportLoyaltyCards(prog.slug, expectedBatch)}
                         className="min-h-[44px] px-3.5 py-2 kuwi-cta-violet rounded-xl text-xs cursor-pointer"
                       >
-                        تصدير CSV ({progCards.length})
+                        تصدير CSV ({prog.linked_cards_count})
                       </button>
                     )}
                   </div>

@@ -1,14 +1,17 @@
 'use client';
 
-import React, { useEffect, useState, useTransition } from 'react';
+import React, { useEffect, useImperativeHandle, useRef, useState, useTransition } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { CardProduct, CardStatus } from '@/types/smart-cards';
 import {
   AdminAuditLogEntry,
   AdminCardSummary,
+  AdminCardsPageResult,
   AdminLoyaltyProgramSummary,
   AdminSchemaReadiness,
+  exportAdminCardsCsvAction,
+  getAdminCardsPageAction,
   permanentlyDeleteCardsAction,
   restoreCardsAction,
   softDeleteCardsAction,
@@ -16,8 +19,7 @@ import {
 import {
   AdminCardSortField,
   AdminCardsQueryState,
-  filterAndSortAdminCards,
-  paginateItems,
+  DEFAULT_ADMIN_CARDS_QUERY,
   parseAdminCardsSearchParams,
   serializeAdminCardsSearchParams,
 } from '@/lib/admin-cards-query';
@@ -38,9 +40,13 @@ import {
   UndoIcon,
 } from '@/components/ui/Icons';
 
+export interface AdminCardsInventoryHandle {
+  applyExternalFilter: (patch: Partial<AdminCardsQueryState>) => void;
+}
+
 interface AdminCardsInventorySectionProps {
-  activeCards: AdminCardSummary[];
-  trashedCards: AdminCardSummary[];
+  ref?: React.Ref<AdminCardsInventoryHandle>;
+  initialPage: AdminCardsPageResult;
   batches: string[];
   loyaltyPrograms: AdminLoyaltyProgramSummary[];
   auditLogs: AdminAuditLogEntry[];
@@ -48,12 +54,15 @@ interface AdminCardsInventorySectionProps {
   origin: string;
   copiedKey: string | null;
   isParentPending: boolean;
+  embeddedInOverview?: boolean;
+  showBulkGenerator?: boolean;
   onCopy: (val: string, key: string) => void;
   onNotify: (type: 'success' | 'error', msg: string) => void;
-  onExportCSV: (targetCards: AdminCardSummary[], filenamePrefix?: string) => void;
   onGenerateBatch: (e: React.FormEvent<HTMLFormElement>) => void;
   onStatusChange: (cardId: string, newStatus: CardStatus) => void;
   onTransferCardOwner: (e: React.FormEvent, cardId: string, email: string) => void;
+  onCardsMutated?: () => void;
+  onUserClearedFilters?: () => void;
 }
 
 const PRODUCT_LABELS: Record<CardProduct, string> = {
@@ -95,8 +104,8 @@ function formatDateArabic(iso?: string | null): string {
 }
 
 export default function AdminCardsInventorySection({
-  activeCards,
-  trashedCards,
+  ref,
+  initialPage,
   batches,
   loyaltyPrograms,
   auditLogs,
@@ -104,22 +113,39 @@ export default function AdminCardsInventorySection({
   origin,
   copiedKey,
   isParentPending,
+  embeddedInOverview = false,
+  showBulkGenerator = true,
   onCopy,
   onNotify,
-  onExportCSV,
   onGenerateBatch,
   onStatusChange,
   onTransferCardOwner,
+  onCardsMutated,
+  onUserClearedFilters,
 }: AdminCardsInventorySectionProps) {
   const router = useRouter();
   const pathname = usePathname() || '/admin';
   const searchParams = useSearchParams();
 
+  const fixedTab = embeddedInOverview ? 'overview' : 'inventory';
   const urlQuery = parseAdminCardsSearchParams(searchParams);
   const [queryState, setQueryState] = useState<AdminCardsQueryState>(() => ({
     ...urlQuery,
-    tab: 'inventory',
+    tab: fixedTab,
   }));
+
+  const [serverOverride, setServerOverride] = useState<{
+    forInitial: AdminCardsPageResult;
+    data: AdminCardsPageResult;
+  } | null>(null);
+  const pageData =
+    serverOverride && serverOverride.forInitial === initialPage
+      ? serverOverride.data
+      : initialPage;
+
+  const [isFetchingPage, setIsFetchingPage] = useState(false);
+  const fetchSeqRef = useRef(0);
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [bulkProduct, setBulkProduct] = useState<CardProduct>('business');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
@@ -152,16 +178,73 @@ export default function AdminCardsInventorySection({
     return () => clearTimeout(timer);
   }, [undoToast]);
 
-  const applyQuery = (patch: Partial<AdminCardsQueryState>) => {
+  const fetchServerPage = async (targetState: AdminCardsQueryState) => {
+    const seq = ++fetchSeqRef.current;
+    setIsFetchingPage(true);
+    try {
+      const res = await getAdminCardsPageAction(targetState);
+      if (seq !== fetchSeqRef.current) return;
+      if (res.success && res.data) {
+        setServerOverride({ forInitial: initialPage, data: res.data });
+      } else if (res.error) {
+        onNotify('error', res.error);
+      }
+    } finally {
+      if (seq === fetchSeqRef.current) {
+        setIsFetchingPage(false);
+      }
+    }
+  };
+
+  const applyQuery = (
+    patch: Partial<AdminCardsQueryState>,
+    options?: { debounce?: boolean; keepChartBanner?: boolean }
+  ) => {
+    if (!options?.keepChartBanner) {
+      onUserClearedFilters?.();
+    }
+    const latestUrl = parseAdminCardsSearchParams(searchParams);
     const merged: AdminCardsQueryState = {
       ...queryState,
+      days: latestUrl.days ?? queryState.days,
       ...patch,
-      tab: 'inventory',
+      tab: fixedTab,
     };
     setQueryState(merged);
     const qs = serializeAdminCardsSearchParams(merged);
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+
+    if (searchDebounceRef.current) {
+      clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = null;
+    }
+
+    if (options?.debounce) {
+      searchDebounceRef.current = setTimeout(() => {
+        void fetchServerPage(merged);
+      }, 240);
+    } else {
+      void fetchServerPage(merged);
+    }
   };
+
+  useImperativeHandle(ref, () => ({
+    applyExternalFilter: (patch: Partial<AdminCardsQueryState>) => {
+      const latestUrl = parseAdminCardsSearchParams(searchParams);
+      const merged: AdminCardsQueryState = {
+        ...DEFAULT_ADMIN_CARDS_QUERY,
+        days: latestUrl.days ?? queryState.days,
+        ...patch,
+        tab: fixedTab,
+        page: 1,
+      };
+      setQueryState(merged);
+      setSelectedIds(new Set());
+      const qs = serializeAdminCardsSearchParams(merged);
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      void fetchServerPage(merged);
+    },
+  }));
 
   const handleSortHeader = (field: AdminCardSortField) => {
     const isSame = queryState.sort === field;
@@ -169,9 +252,41 @@ export default function AdminCardsInventorySection({
     applyQuery({ sort: field, dir: nextDir, page: 1 });
   };
 
-  const sourcePool = queryState.view === 'trash' ? trashedCards : activeCards;
-  const sortedCards = filterAndSortAdminCards(sourcePool, queryState);
-  const paged = paginateItems(sortedCards, queryState.page, queryState.pageSize);
+  const handleServerExportCSV = () => {
+    startActionTransition(async () => {
+      const res = await exportAdminCardsCsvAction(queryState);
+      if (!res.success || !res.csv) {
+        onNotify('error', res.error || 'تعذر تصدير ملف CSV.');
+        return;
+      }
+      const prefix = queryState.view === 'trash' ? 'kuwi-trash-cards' : 'kuwi-cards';
+      const blob = new Blob([res.csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${prefix}-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      onNotify('success', `تم تصدير ${res.count ?? 0} كارت بصيغة CSV.`);
+    });
+  };
+
+  const totalItems = pageData.totalCount;
+  const totalPages = Math.max(1, pageData.totalPages);
+  const currentPage = Math.min(Math.max(1, pageData.page), totalPages);
+  const startIndex = totalItems === 0 ? 0 : (currentPage - 1) * pageData.pageSize + 1;
+  const endIndex = Math.min(totalItems, startIndex + pageData.items.length - 1);
+  const paged = {
+    items: pageData.items,
+    totalItems,
+    totalPages,
+    page: currentPage,
+    pageSize: pageData.pageSize,
+    startIndex,
+    endIndex,
+  };
+  const availableBatches = pageData.batches.length > 0 ? pageData.batches : batches;
+  const sourcePool = paged.items;
   const pageIds = paged.items.map((c) => c.id);
   const allOnPageSelected =
     pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
@@ -220,6 +335,8 @@ export default function AdminCardsInventorySection({
           secondsLeft: 10,
         });
         onNotify('success', `تم نقل ${res.deletedCount} كارت إلى سلة المحذوفات.`);
+        await fetchServerPage(queryState);
+        onCardsMutated?.();
         router.refresh();
       } else {
         const res = await permanentlyDeleteCardsAction(ids);
@@ -231,6 +348,8 @@ export default function AdminCardsInventorySection({
         setDeleteModal(null);
         setSelectedIds(new Set());
         onNotify('success', `تم الحذف النهائي لعدد ${res.purgedCount} كارت.`);
+        await fetchServerPage(queryState);
+        onCardsMutated?.();
         router.refresh();
       }
     });
@@ -246,6 +365,8 @@ export default function AdminCardsInventorySection({
       setUndoToast(null);
       setSelectedIds(new Set());
       onNotify('success', `تمت استعادة ${res.restoredCount} كارت بنجاح.`);
+      await fetchServerPage(queryState);
+      onCardsMutated?.();
       router.refresh();
     });
   };
@@ -270,7 +391,8 @@ export default function AdminCardsInventorySection({
     (queryState.q.trim() ? 1 : 0) +
     (queryState.product !== 'ALL' ? 1 : 0) +
     (queryState.status !== 'ALL' ? 1 : 0) +
-    (queryState.batch !== 'ALL' ? 1 : 0);
+    (queryState.batch !== 'ALL' ? 1 : 0) +
+    (queryState.freeOnly ? 1 : 0);
 
   return (
     <div className="flex flex-col gap-6">
@@ -293,7 +415,8 @@ export default function AdminCardsInventorySection({
       )}
 
       {/* Bulk Generator Card */}
-      <section className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl">
+      {showBulkGenerator && (
+        <section className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl">
         <h2 className="text-base sm:text-lg font-bold text-white mb-4">
           توليد دفعة كروت خام للطباعة المسبقة (Bulk Generator)
         </h2>
@@ -385,7 +508,8 @@ export default function AdminCardsInventorySection({
             </button>
           </div>
         </form>
-      </section>
+        </section>
+      )}
 
       {/* Main Inventory Table & Filter Surface */}
       <section className="kuwi-admin-surface p-4 sm:p-6 rounded-3xl flex flex-col gap-5">
@@ -410,7 +534,7 @@ export default function AdminCardsInventorySection({
                     : 'text-[#C8C8D6] hover:text-white'
                 }`}
               >
-                الكروت النشطة ({activeCards.length})
+                الكروت النشطة ({pageData.activeTotalCount})
               </button>
               <button
                 type="button"
@@ -430,12 +554,22 @@ export default function AdminCardsInventorySection({
                 }`}
               >
                 <TrashIcon size={15} />
-                <span>سلة المحذوفات ({trashedCards.length})</span>
+                <span>سلة المحذوفات ({pageData.trashedTotalCount})</span>
               </button>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {queryState.freeOnly && (
+              <button
+                type="button"
+                onClick={() => applyQuery({ freeOnly: false, page: 1 })}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#C8FF2E]/15 border border-[#C8FF2E]/45 text-xs font-bold text-[#C8FF2E] inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>البروفايلات المجانية فقط</span>
+                <CloseIcon size={14} />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setAuditDrawerOpen((v) => !v)}
@@ -445,15 +579,11 @@ export default function AdminCardsInventorySection({
             </button>
             <button
               type="button"
-              onClick={() =>
-                onExportCSV(
-                  sortedCards,
-                  queryState.view === 'trash' ? 'kuwi-trash-cards' : 'kuwi-cards'
-                )
-              }
-              className="min-h-[44px] px-4 py-2 kuwi-cta-violet rounded-xl text-xs cursor-pointer"
+              disabled={busy}
+              onClick={handleServerExportCSV}
+              className="min-h-[44px] px-4 py-2 kuwi-cta-violet rounded-xl text-xs cursor-pointer disabled:opacity-50"
             >
-              تصدير CSV ({sortedCards.length})
+              تصدير CSV ({paged.totalItems})
             </button>
           </div>
         </div>
@@ -526,7 +656,7 @@ export default function AdminCardsInventorySection({
                 id="admin-cards-search"
                 type="text"
                 value={queryState.q}
-                onChange={(e) => applyQuery({ q: e.target.value, page: 1 })}
+                onChange={(e) => applyQuery({ q: e.target.value, page: 1 }, { debounce: true })}
                 placeholder="مثال: ZQ7C24 أو Abdallah..."
                 className="w-full min-h-[46px] pr-10 pl-10 py-2 text-sm kuwi-input"
               />
@@ -593,7 +723,7 @@ export default function AdminCardsInventorySection({
               className="w-full min-h-[46px] px-3 py-2 text-xs font-mono kuwi-input"
             >
               <option value="ALL">كل الدفعات</option>
-              {batches.map((b) => (
+              {availableBatches.map((b) => (
                 <option key={b} value={b}>
                   {b}
                 </option>
@@ -630,6 +760,7 @@ export default function AdminCardsInventorySection({
                       product: 'ALL',
                       status: 'ALL',
                       batch: 'ALL',
+                      freeOnly: false,
                       page: 1,
                     })
                   }
@@ -742,8 +873,14 @@ export default function AdminCardsInventorySection({
           </div>
         )}
 
-        {/* Empty State */}
-        {paged.items.length === 0 ? (
+        {/* Loading Skeleton / Empty State */}
+        {isFetchingPage && paged.items.length === 0 ? (
+          <div className="space-y-3 py-4 animate-pulse" aria-busy="true">
+            {[1, 2, 3, 4].map((row) => (
+              <div key={row} className="h-14 rounded-2xl bg-[#0B0B0F] border border-white/10" />
+            ))}
+          </div>
+        ) : paged.items.length === 0 ? (
           <div className="py-12 px-4 rounded-2xl bg-[#0B0B0F] border border-dashed border-white/15 text-center flex flex-col items-center gap-2">
             <p className="text-sm font-bold text-white">
               {queryState.view === 'trash'

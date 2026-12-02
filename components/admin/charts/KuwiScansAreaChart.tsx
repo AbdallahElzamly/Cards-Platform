@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import { Chart } from 'chart.js';
+import { Chart, type ChartDataset } from 'chart.js';
 import { AdminTimeseriesPoint, AnalyticsRangeDays } from '@/lib/admin-analytics';
 import {
   buildKuwiTooltipConfig,
@@ -48,7 +48,7 @@ export default function KuwiScansAreaChart({
     violetGradient.addColorStop(1, 'rgba(124, 58, 237, 0.0)');
 
     const hasOther = points.some((p) => p.other > 0);
-    const datasets = [
+    const datasets: ChartDataset<'line', number[]>[] = [
       {
         label: 'لمسات NFC',
         data: points.map((p) => p.nfc),

@@ -1,32 +1,43 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
+import React, { useRef, useState, useTransition } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { CardProduct, CardStatus, CardSurfaceTheme, Company } from '@/types/smart-cards';
+import { CardStatus, CardSurfaceTheme, Company } from '@/types/smart-cards';
 import {
   addCardsToCompanyFleetAction,
   AdminAuditLogEntry,
-  AdminCardSummary,
+  AdminCardsPageResult,
   AdminLoyaltyProgramSummary,
   AdminPlatformStats,
   AdminSchemaReadiness,
   adminTransferCardOwnerAction,
   createCompanyAction,
+  exportAdminCardsCsvAction,
   generateBatchAction,
+  getAdminCommandCenterAnalyticsAction,
   provisionIndividualClientCardAction,
   updateCardStatusAction,
   updateCompanyManagerEmailAction,
 } from '@/app/actions/admin';
 import { merchantSignOutAction } from '@/app/actions/auth';
 import {
+  AdminChartFilterPatch,
+  AdminCommandCenterAnalytics,
+  AnalyticsRangeDays,
+} from '@/lib/admin-analytics';
+import {
+  AdminCardsQueryState,
   AdminTab,
   parseAdminCardsSearchParams,
   resolveAdminTab,
   serializeAdminCardsSearchParams,
 } from '@/lib/admin-cards-query';
 import AdminLoyaltyPanel from '@/components/admin/AdminLoyaltyPanel';
-import AdminCardsInventorySection from '@/components/admin/AdminCardsInventorySection';
+import AdminCardsInventorySection, {
+  AdminCardsInventoryHandle,
+} from '@/components/admin/AdminCardsInventorySection';
+import AdminCommandCenterOverview from '@/components/admin/charts/AdminCommandCenterOverview';
 import {
   ArrowUpLeftIcon,
   BuildingIcon,
@@ -39,10 +50,11 @@ import {
 } from '@/components/ui/Icons';
 
 interface AdminBatchDashboardProps {
-  cards: AdminCardSummary[];
-  trashedCards?: AdminCardSummary[];
+  initialCardsPage: AdminCardsPageResult;
+  initialAnalytics: AdminCommandCenterAnalytics;
   batches: string[];
   companies: Company[];
+  companyCardCounts?: Record<string, number>;
   loyaltyPrograms: AdminLoyaltyProgramSummary[];
   auditLogs?: AdminAuditLogEntry[];
   stats: AdminPlatformStats;
@@ -51,20 +63,16 @@ interface AdminBatchDashboardProps {
   initialTab?: string;
 }
 
-function escapeCsvCell(raw: string): string {
-  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-  return `"${safe.replace(/"/g, '""')}"`;
-}
-
 export default function AdminBatchDashboard({
-  cards,
-  trashedCards = [],
+  initialCardsPage,
+  initialAnalytics,
   batches,
   companies,
+  companyCardCounts = {},
   loyaltyPrograms,
   auditLogs = [],
   stats,
-  schemaReady = { softDelete: true, auditLog: true },
+  schemaReady = { softDelete: true, auditLog: true, analyticsRpc: true },
   adminEmail,
   initialTab,
 }: AdminBatchDashboardProps) {
@@ -78,11 +86,89 @@ export default function AdminBatchDashboard({
   );
   const activeTab = urlTabParam ? resolveAdminTab(urlTabParam) : localTab;
 
+  const [analytics, setAnalytics] = useState<AdminCommandCenterAnalytics>(initialAnalytics);
+  const [rangeDays, setRangeDays] = useState<AnalyticsRangeDays>(initialAnalytics.rangeDays);
+  const [isAnalyticsLoading, setIsAnalyticsLoading] = useState(false);
+  const [rpcReady, setRpcReady] = useState(Boolean(schemaReady.analyticsRpc));
+  const [activeChartFilter, setActiveChartFilter] = useState<{
+    key: string;
+    label: string;
+  } | null>(null);
+  const overviewCardsTableRef = useRef<AdminCardsInventoryHandle | null>(null);
+
   const switchTab = (nextTab: AdminTab) => {
     setLocalTab(nextTab);
     const parsed = parseAdminCardsSearchParams(searchParams);
     const qs = serializeAdminCardsSearchParams({ ...parsed, tab: nextTab });
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
+  const handleRangeChange = async (nextDays: AnalyticsRangeDays) => {
+    setRangeDays(nextDays);
+    const parsed = parseAdminCardsSearchParams(searchParams);
+    const qs = serializeAdminCardsSearchParams({ ...parsed, days: nextDays });
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    setIsAnalyticsLoading(true);
+    try {
+      const res = await getAdminCommandCenterAnalyticsAction(nextDays);
+      if (res.success && res.data) {
+        setAnalytics(res.data);
+        if (typeof res.rpcReady === 'boolean') setRpcReady(res.rpcReady);
+      } else if (res.error) {
+        notify('error', res.error);
+      }
+    } finally {
+      setIsAnalyticsLoading(false);
+    }
+  };
+
+  const handleRefreshAnalytics = async (bypassCache = true) => {
+    setIsAnalyticsLoading(true);
+    try {
+      const res = await getAdminCommandCenterAnalyticsAction(rangeDays, { bypassCache });
+      if (res.success && res.data) {
+        setAnalytics(res.data);
+        if (typeof res.rpcReady === 'boolean') setRpcReady(res.rpcReady);
+      } else if (res.error) {
+        notify('error', res.error);
+      }
+    } finally {
+      setIsAnalyticsLoading(false);
+    }
+  };
+
+  const handleApplyChartFilter = (
+    key: string,
+    patch: AdminChartFilterPatch,
+    label: string,
+    sortOverride?: { sort: 'scans' | 'created_at'; dir: 'desc' }
+  ) => {
+    setActiveChartFilter({ key, label });
+    overviewCardsTableRef.current?.applyExternalFilter({
+      ...patch,
+      ...(sortOverride || {}),
+      page: 1,
+    });
+    if (typeof document !== 'undefined') {
+      document
+        .getElementById('command-center-cards-table')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleClearChartFilter = () => {
+    setActiveChartFilter(null);
+    overviewCardsTableRef.current?.applyExternalFilter({
+      view: 'active',
+      q: '',
+      status: 'ALL',
+      product: 'ALL',
+      batch: 'ALL',
+      freeOnly: false,
+      sort: 'created_at',
+      dir: 'desc',
+      page: 1,
+    });
   };
 
   // Individual Client Provisioning Controlled State
@@ -133,58 +219,27 @@ export default function AdminBatchDashboard({
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const handleExportCSV = (targetCards: AdminCardSummary[], filenamePrefix = 'kuwi-cards') => {
-    const headers = [
-      'code',
-      'owner_or_employee',
-      'owner_email',
-      'product',
-      'batch_name',
-      'status',
-      'scans',
-      'nfc_qr_url',
-      'direct_card_url',
-      'client_claim_url',
-    ];
-    const rows = targetCards.map((c) => {
-      const directUrl =
-        c.product === 'loyalty' && c.target_url
-          ? `${origin}${c.target_url}`
-          : c.product === 'review' && c.target_url
-          ? c.target_url
-          : c.business_card?.slug
-          ? `${origin}/c/${c.business_card.slug}`
-          : '';
-
-      return [
-        c.code,
-        c.business_card?.full_name || '',
-        c.owner_email || '',
-        c.product,
-        c.batch_name || '',
-        c.status,
-        String(c.scan_count || 0),
-        `${origin}/q/${c.code}`,
-        directUrl,
-        `${origin}/activate/${c.code}`,
-      ];
+  const handleExportServerCsv = (
+    params: Partial<AdminCardsQueryState>,
+    filenamePrefix = 'kuwi-cards'
+  ) => {
+    startTransition(async () => {
+      const res = await exportAdminCardsCsvAction(params);
+      if (!res.success || !res.csv) {
+        notify('error', res.error || 'تعذر تصدير ملف CSV.');
+        return;
+      }
+      const blob = new Blob([res.csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      notify('success', `تم تصدير ${res.count ?? 0} كارت بصيغة CSV.`);
     });
-
-    const csvContent =
-      '\uFEFF' +
-      [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))].join(
-        '\n'
-      );
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${filenamePrefix}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
   };
 
   const handleProvisionIndividual = (e: React.FormEvent<HTMLFormElement>) => {
@@ -321,16 +376,10 @@ export default function AdminBatchDashboard({
     },
     {
       id: 'inventory',
-      label: `الكروت والدفعات (${cards.length})`,
+      label: `الكروت والدفعات (${initialCardsPage.activeTotalCount})`,
       icon: <CreditCardIcon size={15} />,
     },
   ];
-
-  const productLabelMap: Record<CardProduct, string> = {
-    business: 'كارت أعمال',
-    review: 'تقييم جوجل',
-    loyalty: 'ولاء مطاعم',
-  };
 
   return (
     <div className="min-h-screen kuwi-ambient-bg text-white font-sans p-3.5 sm:p-6 lg:p-8" dir="rtl">
@@ -428,61 +477,32 @@ export default function AdminBatchDashboard({
           })}
         </nav>
 
-        {/* ================= TAB 1: PLATFORM EXECUTIVE OVERVIEW ================= */}
+        {/* ================= TAB 1: PLATFORM COMMAND CENTER (VISUAL ANALYTICS + FILTERED TABLE) ================= */}
         {activeTab === 'overview' && (
           <div className="flex flex-col gap-6">
-            {/* 4 Top Platform KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="kuwi-admin-surface p-5 rounded-3xl">
-                <div className="text-xs font-semibold text-[#C8C8D6] mb-1">أنظمة الولاء</div>
-                <div className="text-3xl font-black font-mono text-white">
-                  {stats.totalLoyaltyPrograms}
-                </div>
-                <div className="text-xs text-[#9A9AB0] mt-1.5">
-                  {stats.activeLoyaltyPrograms} نشط • {stats.totalLoyaltyMembers} عضو •{' '}
-                  {stats.totalLoyaltyVisits} زيارة
-                </div>
-              </div>
-
-              <div className="kuwi-admin-surface p-5 rounded-3xl">
-                <div className="text-xs font-semibold text-[#C8C8D6] mb-1">الشركات والأسطول</div>
-                <div className="text-3xl font-black font-mono text-white">
-                  {stats.totalCompanies}
-                </div>
-                <div className="text-xs text-[#9A9AB0] mt-1.5">
-                  {stats.totalFleetCards} كارت موظفين نشط
-                </div>
-              </div>
-
-              <div className="kuwi-admin-surface p-5 rounded-3xl">
-                <div className="text-xs font-semibold text-[#C8C8D6] mb-1">
-                  الكروت النشطة (الأفراد والتقييمات والولاء)
-                </div>
-                <div className="text-3xl font-black font-mono text-[#C8FF2E]">
-                  {stats.totalCards}
-                </div>
-                <div className="text-xs text-[#9A9AB0] mt-1.5">
-                  {stats.totalIndividualCards} فردي • {stats.totalReviewCards} تقييم •{' '}
-                  {stats.totalLoyaltyCards} ولاء
-                </div>
-              </div>
-
-              <div className="kuwi-admin-surface p-5 rounded-3xl border-[#7C3AED]/45">
-                <div className="text-xs font-semibold text-[#C8C8D6] mb-1">التفاعل والعملاء</div>
-                <div className="text-3xl font-black font-mono text-[#C8FF2E]">
-                  {stats.totalScans}
-                </div>
-                <div className="text-xs text-[#9A9AB0] mt-1.5">
-                  مسحة NFC/QR • {stats.totalLeads} عميل محتمل (Leads)
-                </div>
-              </div>
-            </div>
+            <AdminCommandCenterOverview
+              analytics={analytics}
+              rangeDays={rangeDays}
+              isLoading={isAnalyticsLoading}
+              rpcReady={rpcReady}
+              activeFilterKey={activeChartFilter?.key ?? null}
+              activeFilterLabel={activeChartFilter?.label ?? null}
+              onRangeChange={handleRangeChange}
+              onRefresh={() => handleRefreshAnalytics(true)}
+              onApplyChartFilter={handleApplyChartFilter}
+              onClearFilter={handleClearChartFilter}
+            />
 
             {/* Quick Launch Command Strip */}
             <div className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl">
-              <h2 className="text-sm font-black text-white mb-3">
-                إنشاء وإدارة سريعة لجميع الأنظمة
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h2 className="text-sm font-black text-white">
+                  أدوات التشغيل السريعة ({stats.totalLoyaltyPrograms} ولاء • {stats.totalCompanies} شركة)
+                </h2>
+                <span className="text-xs font-mono text-[#9A9AB0]">
+                  {stats.totalLoyaltyMembers} عضو ولاء • {stats.totalLeads} عميل محتمل
+                </span>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <button
                   type="button"
@@ -513,188 +533,36 @@ export default function AdminBatchDashboard({
                   onClick={() => switchTab('inventory')}
                   className="min-h-[48px] px-4 py-3 kuwi-cta-violet rounded-2xl text-xs flex items-center justify-between cursor-pointer"
                 >
-                  <span>+ إدارة الكروت وسلة المحذوفات</span>
+                  <span>+ توليد دفعة خام / المخزون</span>
                   <ArrowUpLeftIcon size={15} />
                 </button>
               </div>
             </div>
 
-            {/* 3-Column Live Platform Snapshots */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-              {/* Snapshot 1: Loyalty Systems */}
-              <div className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl flex flex-col justify-between gap-4">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-black text-white">
-                      أنظمة الولاء ({loyaltyPrograms.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => switchTab('loyalty')}
-                      className="min-h-[44px] px-2 text-xs font-bold text-[#C8FF2E] hover:underline cursor-pointer"
-                    >
-                      عرض الكل
-                    </button>
-                  </div>
-
-                  {loyaltyPrograms.length === 0 ? (
-                    <p className="text-xs text-[#9A9AB0] py-6 text-center">
-                      لا توجد أنظمة ولاء بعد.
-                    </p>
-                  ) : (
-                    <div className="flex flex-col gap-2.5">
-                      {loyaltyPrograms.slice(0, 4).map((p) => (
-                        <div
-                          key={p.id}
-                          className="p-3 rounded-2xl bg-[#0B0B0F] border border-white/10 flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-white truncate">
-                              {p.business_name}
-                            </div>
-                            <div className="text-[11px] text-[#9A9AB0] font-mono truncate" dir="ltr">
-                              /l/{p.slug} • {p.members_count} عضو
-                            </div>
-                          </div>
-                          <Link
-                            href={`/dashboard/loyalty/${encodeURIComponent(p.slug)}`}
-                            className="min-h-[40px] px-3 py-1.5 kuwi-cta-violet rounded-xl text-[11px] shrink-0 inline-flex items-center"
-                          >
-                            إدارة ↗
-                          </Link>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => switchTab('loyalty')}
-                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#1B1B26] hover:bg-[#232332] border border-white/15 text-white font-bold text-xs cursor-pointer"
-                >
-                  توليد أو إدارة أنظمة الولاء
-                </button>
-              </div>
-
-              {/* Snapshot 2: Companies & Fleet */}
-              <div className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl flex flex-col justify-between gap-4">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-black text-white">
-                      الشركات والأسطول ({companies.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => switchTab('companies')}
-                      className="min-h-[44px] px-2 text-xs font-bold text-[#C8FF2E] hover:underline cursor-pointer"
-                    >
-                      عرض الكل
-                    </button>
-                  </div>
-
-                  {companies.length === 0 ? (
-                    <p className="text-xs text-[#9A9AB0] py-6 text-center">
-                      لا توجد شركات مسجلة بعد.
-                    </p>
-                  ) : (
-                    <div className="flex flex-col gap-2.5">
-                      {companies.slice(0, 4).map((co) => {
-                        const coCount = cards.filter((c) => c.batch_name === co.batch_name).length;
-                        return (
-                          <div
-                            key={co.id}
-                            className="p-3 rounded-2xl bg-[#0B0B0F] border border-white/10 flex items-center justify-between gap-2"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-bold text-white truncate">
-                                {co.name}
-                              </div>
-                              <div className="text-[11px] text-[#9A9AB0] font-mono truncate">
-                                {coCount} كارت • {co.contact_email || 'بدون بريد'}
-                              </div>
-                            </div>
-                            <a
-                              href={`/org/${co.slug}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="min-h-[40px] px-3 py-1.5 kuwi-cta-violet rounded-xl text-[11px] shrink-0 inline-flex items-center"
-                            >
-                              البوابة ↗
-                            </a>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => switchTab('companies')}
-                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-[#1B1B26] hover:bg-[#232332] border border-white/15 text-white font-bold text-xs cursor-pointer"
-                >
-                  إدارة الشركات والأسطول
-                </button>
-              </div>
-
-              {/* Snapshot 3: Recent Individual & Review Cards */}
-              <div className="kuwi-admin-surface p-5 sm:p-6 rounded-3xl flex flex-col justify-between gap-4">
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <h3 className="text-base font-black text-white">
-                      أحدث الكروت ({cards.length})
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => switchTab('inventory')}
-                      className="min-h-[44px] px-2 text-xs font-bold text-[#C8FF2E] hover:underline cursor-pointer"
-                    >
-                      عرض الجدول
-                    </button>
-                  </div>
-
-                  {cards.length === 0 ? (
-                    <p className="text-xs text-[#9A9AB0] py-6 text-center">
-                      لا توجد كروت مسجلة بعد.
-                    </p>
-                  ) : (
-                    <div className="flex flex-col gap-2.5">
-                      {cards.slice(0, 4).map((c) => (
-                        <div
-                          key={c.id}
-                          className="p-3 rounded-2xl bg-[#0B0B0F] border border-white/10 flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-white truncate">
-                              {c.business_card?.full_name || productLabelMap[c.product]}
-                            </div>
-                            <div className="text-[11px] text-[#9A9AB0] font-mono truncate">
-                              [{c.code}] • {c.scan_count || 0} مسحة • {c.status}
-                            </div>
-                          </div>
-                          <a
-                            href={`/q/${c.code}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#1B1B26] border border-white/15 text-[#C8FF2E] text-[11px] font-bold shrink-0 inline-flex items-center"
-                          >
-                            فتح ↗
-                          </a>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => switchTab('individuals')}
-                  className="w-full min-h-[44px] py-2.5 px-4 kuwi-cta-lime rounded-xl text-xs cursor-pointer"
-                >
-                  تجهيز كارت عميل فردي جديد
-                </button>
-              </div>
+            {/* Embedded Server-Paginated Cards Table filtered directly by Charts */}
+            <div id="command-center-cards-table" className="scroll-mt-6">
+              <AdminCardsInventorySection
+                ref={overviewCardsTableRef}
+                embeddedInOverview
+                showBulkGenerator={false}
+                initialPage={initialCardsPage}
+                batches={batches}
+                loyaltyPrograms={loyaltyPrograms}
+                auditLogs={auditLogs}
+                schemaReady={schemaReady}
+                origin={origin}
+                copiedKey={copiedKey}
+                isParentPending={isPending}
+                onCopy={copyText}
+                onNotify={notify}
+                onGenerateBatch={handleGenerateBatch}
+                onStatusChange={handleStatusChange}
+                onTransferCardOwner={handleTransferCardOwner}
+                onCardsMutated={() => {
+                  void handleRefreshAnalytics(true);
+                }}
+                onUserClearedFilters={() => setActiveChartFilter(null)}
+              />
             </div>
           </div>
         )}
@@ -703,9 +571,13 @@ export default function AdminBatchDashboard({
         {activeTab === 'loyalty' && (
           <AdminLoyaltyPanel
             programs={loyaltyPrograms}
-            cards={cards}
             origin={origin}
-            onExportCards={handleExportCSV}
+            onExportLoyaltyCards={(slug, batchName) =>
+              handleExportServerCsv(
+                { product: 'loyalty', batch: batchName },
+                `loyalty-${slug}`
+              )
+            }
             onNotify={notify}
           />
         )}
@@ -788,7 +660,7 @@ export default function AdminBatchDashboard({
               ) : (
                 <div className="flex flex-col gap-3">
                   {companies.map((co) => {
-                    const coCards = cards.filter((c) => c.batch_name === co.batch_name);
+                    const coCount = co.batch_name ? companyCardCounts[co.batch_name] || 0 : 0;
                     return (
                       <div
                         key={co.id}
@@ -803,7 +675,7 @@ export default function AdminBatchDashboard({
                               </span>
                               <span>•</span>
                               <span className="font-mono">
-                                {co.batch_name || '—'} ({coCards.length} كارت)
+                                {co.batch_name || '—'} ({coCount} كارت)
                               </span>
                             </div>
                           </div>
@@ -847,10 +719,15 @@ export default function AdminBatchDashboard({
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleExportCSV(coCards, `company-${co.slug}`)}
+                              onClick={() =>
+                                handleExportServerCsv(
+                                  { batch: co.batch_name || 'ALL' },
+                                  `company-${co.slug}`
+                                )
+                              }
                               className="min-h-[44px] px-4 py-2 kuwi-cta-violet rounded-xl text-xs cursor-pointer"
                             >
-                              تصدير CSV ({coCards.length})
+                              تصدير CSV ({coCount})
                             </button>
                           </div>
                         </div>
@@ -1234,8 +1111,7 @@ export default function AdminBatchDashboard({
         {/* ================= TAB 5: BULK INVENTORY, SORTING, PAGINATION & TRASH ================= */}
         {activeTab === 'inventory' && (
           <AdminCardsInventorySection
-            activeCards={cards}
-            trashedCards={trashedCards}
+            initialPage={initialCardsPage}
             batches={batches}
             loyaltyPrograms={loyaltyPrograms}
             auditLogs={auditLogs}
@@ -1245,10 +1121,12 @@ export default function AdminBatchDashboard({
             isParentPending={isPending}
             onCopy={copyText}
             onNotify={notify}
-            onExportCSV={handleExportCSV}
             onGenerateBatch={handleGenerateBatch}
             onStatusChange={handleStatusChange}
             onTransferCardOwner={handleTransferCardOwner}
+            onCardsMutated={() => {
+              void handleRefreshAnalytics(true);
+            }}
           />
         )}
       </div>
