@@ -130,6 +130,18 @@ assert.ok(switchCount >= 14, `Expected >= 14 KuwiSwitch usages, found ${switchCo
 // Verify Google review box is guarded inside JSX with canUseGoogleReview
 assert.match(dashboardSrc, /\{canUseGoogleReview && \(/);
 
+// 5. Loyalty error & not-found boundary brand/RTL/a11y checks
+for (const rel of ['app/l/[slug]/error.tsx', 'app/l/[slug]/not-found.tsx']) {
+  const src = readRel(rel);
+  assert.match(src, /kuwi-ambient-bg/, `${rel} must use kuwi-ambient-bg`);
+  assert.match(src, /kuwi-glass/, `${rel} must use kuwi-glass`);
+  assert.match(src, /kuwi-cta-lime/, `${rel} must use kuwi-cta-lime`);
+  assert.match(src, /dir="rtl"/, `${rel} must be RTL`);
+  assert.match(src, /min-h-\[48px\]/, `${rel} must enforce >= 48px touch targets`);
+  assert.doesNotMatch(src, /bg-slate-|bg-blue-|text-slate-/, `${rel} must not use legacy light slate/blue theme`);
+}
+assert.match(readRel('app/l/[slug]/error.tsx'), /type="button"/);
+
 // Keep vm reference used cleanly
 assert.equal(typeof vm.runInNewContext, 'function');
 
