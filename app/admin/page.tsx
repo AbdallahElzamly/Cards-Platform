@@ -1,14 +1,16 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getServerSupabaseEnv } from '@/lib/env';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
+import { parseAdminCardsSearchParams } from '@/lib/admin-cards-query';
 import { getAdminDashboardData } from '@/app/actions/admin';
 import AdminBatchDashboard from '@/components/admin/AdminBatchDashboard';
 
 export const dynamic = 'force-dynamic';
 
 interface AdminPageProps {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export default async function AdminPage({ searchParams }: AdminPageProps) {
@@ -87,19 +89,33 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
     );
   }
 
-  const [params, dashboardData] = await Promise.all([searchParams, getAdminDashboardData()]);
+  const rawSearch = await searchParams;
+  const parsedQuery = parseAdminCardsSearchParams(rawSearch);
+  const dashboardData = await getAdminDashboardData(parsedQuery);
 
   return (
-    <AdminBatchDashboard
-      key={params.tab || 'overview'}
-      cards={dashboardData.cards}
-      batches={dashboardData.batches}
-      companies={dashboardData.companies}
-      loyaltyPrograms={dashboardData.loyaltyPrograms}
-      cardOrderRequests={dashboardData.cardOrderRequests}
-      stats={dashboardData.stats}
-      adminEmail={dashboardData.adminEmail || userEmail}
-      initialTab={params.tab}
-    />
+    <Suspense fallback={<div className="min-h-screen kuwi-ambient-bg" />}>
+      <AdminBatchDashboard
+        initialCardsPage={dashboardData.initialCardsPage}
+        initialAnalytics={dashboardData.initialAnalytics}
+        batches={dashboardData.batches}
+        companies={dashboardData.companies}
+        companyCardCounts={dashboardData.companyCardCounts}
+        loyaltyPrograms={dashboardData.loyaltyPrograms}
+        auditLogs={dashboardData.auditLogs}
+        schemaReady={dashboardData.schemaReady}
+        targetChanges={dashboardData.targetChanges}
+        faultReports={dashboardData.faultReports}
+        scanCities={dashboardData.scanCities}
+        dailyScans={dashboardData.dailyScans}
+        clientReviews={dashboardData.clientReviews}
+        clientChallenges={dashboardData.clientChallenges}
+        permissionMatrix={dashboardData.permissionMatrix}
+        stats={dashboardData.stats}
+        adminEmail={dashboardData.adminEmail || userEmail}
+        initialTab={parsedQuery.tab}
+        loadErrors={dashboardData.loadErrors}
+      />
+    </Suspense>
   );
 }

@@ -8,6 +8,9 @@ import { getServerSupabaseEnv } from '@/lib/env';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
 import { consumeRateLimit } from '@/lib/rate-limit';
 import { validateSafeExternalUrl } from '@/lib/url-safety';
+import { hashActivationCode, normalizeActivationCode } from '@/lib/activation-codes';
+import { resolveGoogleMapsReviewLink } from '@/lib/google-maps-resolver';
+import { captureInitialReviewBaselineIfMissing } from '@/lib/card-reviews-service';
 import { CardSocialLinks, CardSurfaceTheme, parseSocialLinks } from '@/types/smart-cards';
 
 function normalizeUrl(
@@ -134,6 +137,7 @@ export async function activateAccountForCardAction(payload: {
 
 export interface ActivationStepPayload {
   code: string;
+  activationCode?: string;
   productType?: 'business' | 'review';
   targetUrl?: string;
   fullName?: string;
@@ -151,6 +155,376 @@ export interface ActivationStepPayload {
   x?: string;
   youtube?: string;
   surfaceTheme?: CardSurfaceTheme;
+}
+
+function isMissingTableOrColError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42P01' ||
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    err.code === 'PGRST205' ||
+    Boolean(err.message?.includes('card_activation_codes')) ||
+    Boolean(err.message?.includes('google_place_id'))
+  );
+}
+
+async function verifyCardActivationSecret(params: {
+  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>;
+  cardId: string;
+  activationSecret: string;
+}): Promise<{ ok: true; activationRowId: string | null } | { ok: false; error: string }> {
+  const cleanSecret = normalizeActivationCode(params.activationSecret);
+  if (cleanSecret.length < 6) {
+    return { ok: false, error: 'أدخل كود التفعيل السري المطبوع مع الكارت (KW-XXXX-XXXX).' };
+  }
+
+  const codeHash = hashActivationCode(cleanSecret);
+  const { data: rows, error: lookupErr } = await params.supabaseAdmin
+    .from('card_activation_codes')
+    .select('id, code_hash, used_at, revoked_at')
+    .eq('card_id', params.cardId)
+    .is('used_at', null)
+    .is('revoked_at', null);
+
+  if (lookupErr) {
+    if (isMissingTableOrColError(lookupErr)) {
+      return { ok: true, activationRowId: null };
+    }
+    return { ok: false, error: 'تعذر التحقق من كود التفعيل حالياً.' };
+  }
+
+  if (!rows || rows.length === 0) {
+    // Fallback check: see if any code was already used/revoked for this card
+    const { data: anyCodes } = await params.supabaseAdmin
+      .from('card_activation_codes')
+      .select('id')
+      .eq('card_id', params.cardId)
+      .limit(1);
+
+    if (anyCodes && anyCodes.length > 0) {
+      return { ok: false, error: 'تم استخدام كود التفعيل السري من قبل أو تم إلغاؤه.' };
+    }
+    // Legacy pre-v2 batch card without generated secret code
+    return { ok: true, activationRowId: null };
+  }
+
+  const matched = rows.find((r) => r.code_hash === codeHash);
+  if (!matched) {
+    return { ok: false, error: 'كود التفعيل السري غير صحيح. راجع الكارت أو الورقة المرفقة.' };
+  }
+
+  return { ok: true, activationRowId: matched.id };
+}
+
+export async function previewGoogleReviewSetupAction(payload: {
+  code: string;
+  activationCode: string;
+  mapsInput: string;
+}): Promise<{
+  success: boolean;
+  error?: string;
+  preview?: {
+    placeName: string;
+    placeId: string | null;
+    reviewUrl: string;
+    resolvedFromShortLink: boolean;
+    source: string;
+  };
+}> {
+  try {
+    const env = getServerSupabaseEnv();
+    if (!env.isAdminConfigured || !env.isAuthConfigured) {
+      return { success: false, error: 'إعدادات النظام غير مكتملة على السيرفر.' };
+    }
+
+    const code = (payload.code || '').trim().toUpperCase();
+    if (!code) {
+      return { success: false, error: 'كود الكارت غير صالح.' };
+    }
+
+    const [cardRate, ipRate, resolveRate] = await Promise.all([
+      consumeRateLimit({
+        scope: 'activation_verify_card',
+        targetId: code,
+        maxRequests: 5,
+        windowSeconds: 900,
+      }),
+      consumeRateLimit({
+        scope: 'activation_verify_ip',
+        targetId: 'global',
+        maxRequests: 15,
+        windowSeconds: 900,
+      }),
+      consumeRateLimit({
+        scope: 'maps_resolve_ip',
+        targetId: 'global',
+        maxRequests: 15,
+        windowSeconds: 600,
+      }),
+    ]);
+
+    if (!cardRate.allowed || !ipRate.allowed || !resolveRate.allowed) {
+      return {
+        success: false,
+        error: 'محاولات كثيرة في وقت قصير — استنى 15 دقيقة وجرب تاني.',
+      };
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data: card, error: cardErr } = await supabaseAdmin
+      .from('cards')
+      .select('id, code, product, status, owner_id, target_url')
+      .eq('code', code)
+      .maybeSingle();
+
+    if (cardErr || !card) {
+      return { success: false, error: 'هذا الكارت غير مسجل في النظام.' };
+    }
+
+    if (card.status === 'suspended' || card.status === 'lost') {
+      return { success: false, error: 'هذا الكارت موقوف أو مفقود ولا يمكن تفعيله.' };
+    }
+
+    if (card.product !== 'review') {
+      return { success: false, error: 'هذا الكارت غير مخصص لتقييمات جوجل.' };
+    }
+
+    const secretCheck = await verifyCardActivationSecret({
+      supabaseAdmin,
+      cardId: card.id,
+      activationSecret: payload.activationCode,
+    });
+
+    if (!secretCheck.ok) {
+      return { success: false, error: secretCheck.error };
+    }
+
+    const resolved = await resolveGoogleMapsReviewLink(payload.mapsInput);
+    if (!resolved.ok) {
+      return { success: false, error: resolved.error };
+    }
+
+    return {
+      success: true,
+      preview: {
+        placeName: resolved.placeName,
+        placeId: resolved.placeId,
+        reviewUrl: resolved.reviewUrl,
+        resolvedFromShortLink: resolved.resolvedFromShortLink,
+        source: resolved.source,
+      },
+    };
+  } catch (err) {
+    console.error('previewGoogleReviewSetupAction error:', err);
+    return { success: false, error: 'حصلت مشكلة أثناء فحص الرابط، جرب تاني.' };
+  }
+}
+
+export async function confirmGoogleReviewSetupAction(payload: {
+  code: string;
+  activationCode: string;
+  mapsInput: string;
+  authMode?: 'signup' | 'signin';
+  email?: string;
+  password?: string;
+  displayName?: string;
+}): Promise<{
+  success: boolean;
+  error?: string;
+  reviewUrl?: string;
+  placeName?: string;
+}> {
+  try {
+    const env = getServerSupabaseEnv();
+    if (!env.isAdminConfigured || !env.isAuthConfigured) {
+      return { success: false, error: 'إعدادات النظام غير مكتملة على السيرفر.' };
+    }
+
+    const code = (payload.code || '').trim().toUpperCase();
+    if (!code) {
+      return { success: false, error: 'كود الكارت غير صالح.' };
+    }
+
+    const [cardRate, ipRate] = await Promise.all([
+      consumeRateLimit({
+        scope: 'activation_verify_card',
+        targetId: code,
+        maxRequests: 5,
+        windowSeconds: 900,
+      }),
+      consumeRateLimit({
+        scope: 'activation_verify_ip',
+        targetId: 'global',
+        maxRequests: 15,
+        windowSeconds: 900,
+      }),
+    ]);
+
+    if (!cardRate.allowed || !ipRate.allowed) {
+      return {
+        success: false,
+        error: 'محاولات كثيرة في وقت قصير — استنى 15 دقيقة وجرب تاني.',
+      };
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const supabase = await createSupabaseServerClient();
+    let {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user && payload.email && payload.password) {
+      const authRes = await activateAccountForCardAction({
+        code,
+        authMode: payload.authMode === 'signin' ? 'signin' : 'signup',
+        email: payload.email,
+        password: payload.password,
+        displayName: payload.displayName,
+      });
+      if (!authRes.success) {
+        return { success: false, error: authRes.error };
+      }
+      const refreshed = await supabase.auth.getUser();
+      user = refreshed.data.user;
+    }
+
+    const { data: card, error: cardErr } = await supabaseAdmin
+      .from('cards')
+      .select('*')
+      .eq('code', code)
+      .maybeSingle();
+
+    if (cardErr || !card) {
+      return { success: false, error: 'هذا الكارت غير مسجل في النظام.' };
+    }
+
+    if (card.status === 'suspended' || card.status === 'lost') {
+      return { success: false, error: 'هذا الكارت موقوف أو مفقود ولا يمكن تفعيله.' };
+    }
+
+    if (card.status === 'active' && card.target_url) {
+      return { success: false, error: 'هذا الكارت مفعّل ومربوط بالفعل. يمكنك تعديله من لوحة التحكم.' };
+    }
+
+    if (!user && !card.owner_id) {
+      return {
+        success: false,
+        error: 'أنشئ حساب أو سجّل دخول فوق عشان الكارت يتربط بحسابك وتقدر تعدله في أي وقت.',
+      };
+    }
+
+    const secretCheck = await verifyCardActivationSecret({
+      supabaseAdmin,
+      cardId: card.id,
+      activationSecret: payload.activationCode,
+    });
+
+    if (!secretCheck.ok) {
+      return { success: false, error: secretCheck.error };
+    }
+
+    const resolved = await resolveGoogleMapsReviewLink(payload.mapsInput);
+    if (!resolved.ok) {
+      return { success: false, error: resolved.error };
+    }
+
+    const effectiveOwnerId = card.owner_id || user?.id || null;
+
+    // Atomically mark single-use activation code as consumed BEFORE updating card
+    if (secretCheck.activationRowId) {
+      const { data: consumed, error: consumeErr } = await supabaseAdmin
+        .from('card_activation_codes')
+        .update({
+          used_at: new Date().toISOString(),
+          used_by: effectiveOwnerId,
+        })
+        .eq('id', secretCheck.activationRowId)
+        .is('used_at', null)
+        .is('revoked_at', null)
+        .select('id');
+
+      if (consumeErr || !consumed || consumed.length === 0) {
+        return {
+          success: false,
+          error: 'تم استخدام كود التفعيل السري للتو. لا يمكن إعادة استخدامه.',
+        };
+      }
+    }
+
+    const nextChangeCount = (typeof card.target_change_count === 'number' ? card.target_change_count : 0) + 1;
+    const { error: updateErr } = await supabaseAdmin
+      .from('cards')
+      .update({
+        owner_id: effectiveOwnerId,
+        status: 'active',
+        product: 'review',
+        target_url: resolved.reviewUrl,
+        google_place_id: resolved.placeId,
+        google_place_name: resolved.placeName,
+        target_change_count: nextChangeCount,
+      })
+      .eq('id', card.id);
+
+    if (updateErr && isMissingTableOrColError(updateErr)) {
+      const { error: fallbackUpdateErr } = await supabaseAdmin
+        .from('cards')
+        .update({
+          owner_id: effectiveOwnerId,
+          status: 'active',
+          product: 'review',
+          target_url: resolved.reviewUrl,
+        })
+        .eq('id', card.id);
+      if (fallbackUpdateErr) {
+        return { success: false, error: 'تعذر حفظ رابط التقييم.' };
+      }
+    } else if (updateErr) {
+      return { success: false, error: `تعذر ربط الكارت: ${updateErr.message}` };
+    }
+
+    // Best-effort audit log entry
+    try {
+      await supabaseAdmin.from('card_target_changes').insert({
+        card_id: card.id,
+        changed_by_user_id: user?.id || effectiveOwnerId,
+        changed_by_email: user?.email || null,
+        changed_by_role: 'activation',
+        old_target_url: card.target_url || null,
+        new_target_url: resolved.reviewUrl,
+        old_place_name: card.google_place_name || null,
+        new_place_name: resolved.placeName,
+        old_place_id: card.google_place_id || null,
+        new_place_id: resolved.placeId,
+        reason: 'تفعيل أول مرة بالكود السري',
+      });
+    } catch {
+      // ignore if audit table pending migration
+    }
+
+    if (resolved.placeId) {
+      await captureInitialReviewBaselineIfMissing({
+        cardId: card.id,
+        placeId: resolved.placeId,
+        placeName: resolved.placeName,
+        capturedBy: user?.id || effectiveOwnerId,
+      });
+    }
+
+    revalidatePath('/dashboard');
+    revalidatePath('/admin');
+    revalidatePath(`/activate/${code}`);
+    revalidatePath(`/q/${code}`);
+
+    return {
+      success: true,
+      reviewUrl: resolved.reviewUrl,
+      placeName: resolved.placeName,
+    };
+  } catch (err) {
+    console.error('confirmGoogleReviewSetupAction error:', err);
+    return { success: false, error: 'حصلت مشكلة مؤقتة أثناء التفعيل، جرب تاني.' };
+  }
 }
 
 export async function saveActivationStepAction(
@@ -228,6 +602,8 @@ export async function saveActivationStepAction(
 
     const existingSocials = parseSocialLinks(existingBc?.social_links);
     const isAdminProvisioned = Boolean(existingSocials.admin_provisioned);
+    const isOwnerOrAdmin =
+      (card.owner_id && card.owner_id === user.id) || isSuperAdminEmail(user.email);
 
     if (
       card.status === 'active' &&
@@ -240,6 +616,51 @@ export async function saveActivationStepAction(
         success: false,
         error: 'هذا الكارت مفعل ومرتبط بحساب عميل آخر بالفعل.',
       };
+    }
+
+    // Require secret activation code if the card has an unused secret code and caller is not already owner/admin
+    if (!isOwnerOrAdmin) {
+      const { data: activeSecretRows, error: secretCheckErr } = await supabaseAdmin
+        .from('card_activation_codes')
+        .select('id')
+        .eq('card_id', card.id)
+        .is('used_at', null)
+        .is('revoked_at', null)
+        .limit(1);
+
+      if (!secretCheckErr && activeSecretRows && activeSecretRows.length > 0) {
+        if (!payload.activationCode) {
+          return {
+            success: false,
+            error: 'هذا الكارت يتطلب إدخال كود التفعيل السري المرفق معه.',
+          };
+        }
+        const verified = await verifyCardActivationSecret({
+          supabaseAdmin,
+          cardId: card.id,
+          activationSecret: payload.activationCode,
+        });
+        if (!verified.ok) {
+          return { success: false, error: verified.error };
+        }
+        if (verified.activationRowId) {
+          const { data: consumed } = await supabaseAdmin
+            .from('card_activation_codes')
+            .update({ used_at: new Date().toISOString(), used_by: user.id })
+            .eq('id', verified.activationRowId)
+            .is('used_at', null)
+            .is('revoked_at', null)
+            .select('id');
+          if (!consumed || consumed.length === 0) {
+            return { success: false, error: 'تم استخدام كود التفعيل السري بالفعل.' };
+          }
+        }
+      } else if (isAdminProvisioned && card.owner_id && card.owner_id !== user.id) {
+        return {
+          success: false,
+          error: 'هذا الكارت مخصص لحساب آخر. تواصل مع الإدارة لنقل الملكية.',
+        };
+      }
     }
 
     const productType = payload.productType === 'review' ? 'review' : card.product === 'review' && !payload.productType ? 'review' : 'business';

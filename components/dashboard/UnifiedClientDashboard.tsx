@@ -27,6 +27,13 @@ import { compressAvatarImage } from '@/lib/image-compress';
 import { isFreeDigitalProfile } from '@/lib/free-profile';
 import { buildCompactVCard } from '@/lib/vcard-compact';
 import { CARD_DESIGN_LAYOUTS } from '@/lib/qr-contrast';
+import {
+  ACCOUNT_ROLE_LABELS,
+  FEATURE_DEFINITION_MAP,
+  FeatureKey,
+  formatPermissionLockNoticeAr,
+  isFeatureEnabled,
+} from '@/lib/feature-matrix';
 import IndividualOnboardingWizard from './IndividualOnboardingWizard';
 import PerCardAnalyticsPanel from './PerCardAnalyticsPanel';
 import ProfileSwitcherBar from './ProfileSwitcherBar';
@@ -45,6 +52,8 @@ import AiArticleStudioPanel from './AiArticleStudioPanel';
 import MeetingNotesPanel from './MeetingNotesPanel';
 import ReviewTargetManagerPanel from './ReviewTargetManagerPanel';
 import ReportBrokenCardModal from './ReportBrokenCardModal';
+import GoogleReviewsOverviewPanel from './GoogleReviewsOverviewPanel';
+import Course21DayPanel from './Course21DayPanel';
 import LiveCardMiniPreview, { CARD_THEME_PRESETS } from '@/components/cards/LiveCardMiniPreview';
 import OrderCardModal from '@/components/cards/OrderCardModal';
 import { Toggle } from '@/components/ui/Toggle';
@@ -85,9 +94,10 @@ interface UnifiedClientDashboardProps {
   defaultDisplayName?: string;
   isSuperAdmin: boolean;
   canAccessLoyalty?: boolean;
+  initialSection?: string;
 }
 
-type SectionKey = 'overview' | 'edit' | 'privacy' | 'share_qr' | 'leads' | 'growth' | 'companies';
+type SectionKey = 'overview' | 'edit' | 'privacy' | 'share_qr' | 'leads' | 'growth' | 'course' | 'companies';
 
 const PRIVACY_FIELD_ITEMS: Array<{ key: string; label: string }> = [
   { key: 'phone', label: 'الموبايل الأساسي' },
@@ -205,6 +215,7 @@ export default function UnifiedClientDashboard({
   defaultDisplayName = '',
   isSuperAdmin,
   canAccessLoyalty = false,
+  initialSection,
 }: UnifiedClientDashboardProps) {
   const router = useRouter();
 
@@ -218,15 +229,52 @@ export default function UnifiedClientDashboard({
     new Map([...cards, ...fleetCards].map((c) => [c.id, c])).values()
   );
 
-  // Default landing is ALWAYS Overview (Item 13)
-  const [activeSection, setActiveSection] = useState<SectionKey>(
-    cards.length === 0 && companies.length > 0 ? 'companies' : 'overview'
-  );
+  // Default landing is Overview (or explicit ?section=course)
+  const [activeSection, setActiveSection] = useState<SectionKey>(() => {
+    if (initialSection === 'course') return 'course';
+    if (cards.length === 0 && companies.length > 0) return 'companies';
+    return 'overview';
+  });
   const [selectedCardId, setSelectedCardId] = useState<string>(allManageableCards[0]?.id || '');
 
   const selectedCard =
     allManageableCards.find((c) => c.id === selectedCardId) || allManageableCards[0] || null;
   const selectedSocials = parseSocialLinks(selectedCard?.business_card?.social_links);
+
+  const canUse = (key: FeatureKey) =>
+    isSuperAdmin || isFeatureEnabled(selectedCard?.effectivePermissions, key);
+
+  const activeAccountRole = selectedCard?.effectivePermissions?.accountRole || 'merchant';
+  const activeRoleBadge =
+    activeAccountRole !== 'merchant'
+      ? ACCOUNT_ROLE_LABELS[activeAccountRole]?.labelAr || activeAccountRole
+      : null;
+
+  const renderLockedFeatureCard = (featureKey: FeatureKey) => {
+    const def = FEATURE_DEFINITION_MAP[featureKey];
+    const notice = formatPermissionLockNoticeAr(selectedCard?.effectivePermissions, featureKey);
+    return (
+      <div className="kuwi-glass p-5 sm:p-6 rounded-3xl border border-amber-400/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 text-[11px] font-bold">
+              ميزة مقفولة / متاحة للترقية
+            </span>
+            {def?.paidBadgeAr && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#7C3AED]/25 text-[#C8FF2E] text-[11px] font-bold">
+                {def.paidBadgeAr}
+              </span>
+            )}
+          </div>
+          <h3 className="text-base font-black text-white">{def?.labelAr || featureKey}</h3>
+          <p className="text-xs text-[#C8C8D6] mt-1 leading-relaxed">{notice}</p>
+        </div>
+        <span className="min-h-[40px] px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-xs font-bold text-[#9A9AB0] shrink-0 inline-flex items-center justify-center">
+          تواصل مع KUWI للتفعيل
+        </span>
+      </div>
+    );
+  };
 
   // Controlled editor fields for live side-by-side preview
   const [fullName, setFullName] = useState(selectedCard?.business_card?.full_name || '');
@@ -693,6 +741,12 @@ export default function UnifiedClientDashboard({
       shortLabel: 'الأدوات',
       icon: <SparklesIcon size={17} />,
     },
+    {
+      id: 'course',
+      label: 'تحدي 21 يوم',
+      shortLabel: 'الكورس',
+      icon: <StarIcon size={17} />,
+    },
   ];
 
   if (hasFleetAccess) {
@@ -756,6 +810,11 @@ export default function UnifiedClientDashboard({
                   <div className="text-xs text-[#9A9AB0] font-mono truncate" dir="ltr">
                     {userEmail}
                   </div>
+                  {activeRoleBadge && (
+                    <span className="mt-1 inline-block px-2 py-0.5 rounded-full bg-[#7C3AED]/25 border border-[#7C3AED]/45 text-[10px] font-bold text-[#C8FF2E]">
+                      {activeRoleBadge}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -1142,6 +1201,23 @@ export default function UnifiedClientDashboard({
 
               {/* Per-Card Analytics (Views, NFC vs QR, Link Clicks, Conversion, Cities, iOS/Android, Period Filter) */}
               <PerCardAnalyticsPanel rawAnalytics={selectedCard.rawAnalytics} />
+
+              {(selectedCard.product === 'review' ||
+                Boolean(
+                  selectedCard.google_place_id ||
+                    selectedSocials.google_place_id ||
+                    selectedCard.reviewsBundle?.baseline ||
+                    selectedCard.reviewsBundle?.current
+                )) &&
+                (canUse('review_analytics_overview') ? (
+                  <GoogleReviewsOverviewPanel
+                    key={selectedCard.id}
+                    cardId={selectedCard.id}
+                    initialBundle={selectedCard.reviewsBundle || null}
+                  />
+                ) : (
+                  renderLockedFeatureCard('review_analytics_overview')
+                ))}
 
               <AchievementsStrip
                 cards={allManageableCards}
@@ -1641,7 +1717,7 @@ export default function UnifiedClientDashboard({
                     />
                   </aside>
                 </div>
-              ) : (
+              ) : canUse('review_target_manage') ? (
                 <ReviewTargetManagerPanel
                   key={selectedCard.id}
                   cardId={selectedCard.id}
@@ -1653,6 +1729,8 @@ export default function UnifiedClientDashboard({
                   changeCount={selectedCard.target_change_count || 0}
                   targetChanges={selectedCard.target_changes || []}
                 />
+              ) : (
+                renderLockedFeatureCard('review_target_manage')
               )}
             </>
           )}
@@ -1736,81 +1814,89 @@ export default function UnifiedClientDashboard({
               </div>
 
               {/* Lost Card Mode (Shared iOS Toggle + Inline Save Confirmation) */}
-              <div className="kuwi-glass p-5 sm:p-7 rounded-3xl flex flex-col gap-4">
-                <div
-                  onClick={() => {
-                    if (isPending || (selectedCard.status === 'suspended' && !isSuperAdmin)) return;
-                    handleStatusChange(cardStatus === 'lost' ? 'active' : 'lost');
-                  }}
-                  className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors duration-150 select-none ${
-                    isPending || (selectedCard.status === 'suspended' && !isSuperAdmin)
-                      ? 'opacity-50 cursor-not-allowed'
-                      : 'cursor-pointer'
-                  } ${
-                    cardStatus === 'lost'
-                      ? 'bg-amber-400/10 border-amber-400/45'
-                      : 'bg-white/[0.03] border-white/10'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <h3 id="lost-mode-toggle-label" className="text-base font-black text-white">
-                      وضع البطاقة المفقودة (Lost Mode)
-                    </h3>
-                    <p className="text-xs text-[#C8C8D6] mt-0.5 leading-relaxed">
-                      لو الكارت ضاع، فعّل الوضع ده عشان أي حد يفتح البطاقة أو يمسحها يشوف رسالة استرداد برقمك فوراً.
-                    </p>
-                    <p
-                      className={`text-xs font-bold mt-1.5 ${
-                        cardStatus === 'lost' ? 'text-amber-300' : 'text-[#A3E635]'
-                      }`}
-                    >
-                      {cardStatus === 'lost' ? 'مفقودة — تنبيه الاسترداد ظاهر' : 'نشطة بشكل طبيعي'}
-                    </p>
-                  </div>
-                  <Toggle
-                    dataTestId="lost-mode-switch"
-                    checked={cardStatus === 'lost'}
-                    disabled={isPending || (selectedCard.status === 'suspended' && !isSuperAdmin)}
-                    onChange={(next) => handleStatusChange(next ? 'lost' : 'active')}
-                    ariaLabelledBy="lost-mode-toggle-label"
-                    stopPropagation
-                  />
-                </div>
-
-                {lostModeStatus.state !== 'idle' && lostModeStatus.text && (
+              {canUse('lost_mode') ? (
+                <div className="kuwi-glass p-5 sm:p-7 rounded-3xl flex flex-col gap-4">
                   <div
-                    role="status"
-                    className={`p-3.5 rounded-2xl border text-xs font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                      lostModeStatus.state === 'error'
-                        ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
-                        : lostModeStatus.state === 'saving'
-                        ? 'bg-white/5 border-white/15 text-[#C8C8D6]'
-                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                    onClick={() => {
+                      if (isPending || (selectedCard.status === 'suspended' && !isSuperAdmin)) return;
+                      handleStatusChange(cardStatus === 'lost' ? 'active' : 'lost');
+                    }}
+                    className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors duration-150 select-none ${
+                      isPending || (selectedCard.status === 'suspended' && !isSuperAdmin)
+                        ? 'opacity-50 cursor-not-allowed'
+                        : 'cursor-pointer'
+                    } ${
+                      cardStatus === 'lost'
+                        ? 'bg-amber-400/10 border-amber-400/45'
+                        : 'bg-white/[0.03] border-white/10'
                     }`}
                   >
-                    <span>{lostModeStatus.text}</span>
-                    {lostModeStatus.state === 'saved' &&
-                      cardStatus === 'lost' &&
-                      selectedCard.business_card?.slug && (
-                        <Link
-                          href={`/c/${selectedCard.business_card.slug}`}
-                          target="_blank"
-                          className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-400 text-[#0B0B0F] font-bold inline-flex items-center justify-center gap-1 shrink-0"
-                        >
-                          <span>معاينة التنبيه على البطاقة</span>
-                          <ArrowUpLeftIcon size={13} />
-                        </Link>
-                      )}
+                    <div className="min-w-0">
+                      <h3 id="lost-mode-toggle-label" className="text-base font-black text-white">
+                        وضع البطاقة المفقودة (Lost Mode)
+                      </h3>
+                      <p className="text-xs text-[#C8C8D6] mt-0.5 leading-relaxed">
+                        لو الكارت ضاع، فعّل الوضع ده عشان أي حد يفتح البطاقة أو يمسحها يشوف رسالة استرداد برقمك فوراً.
+                      </p>
+                      <p
+                        className={`text-xs font-bold mt-1.5 ${
+                          cardStatus === 'lost' ? 'text-amber-300' : 'text-[#A3E635]'
+                        }`}
+                      >
+                        {cardStatus === 'lost' ? 'مفقودة — تنبيه الاسترداد ظاهر' : 'نشطة بشكل طبيعي'}
+                      </p>
+                    </div>
+                    <Toggle
+                      dataTestId="lost-mode-switch"
+                      checked={cardStatus === 'lost'}
+                      disabled={isPending || (selectedCard.status === 'suspended' && !isSuperAdmin)}
+                      onChange={(next) => handleStatusChange(next ? 'lost' : 'active')}
+                      ariaLabelledBy="lost-mode-toggle-label"
+                      stopPropagation
+                    />
                   </div>
-                )}
-              </div>
+
+                  {lostModeStatus.state !== 'idle' && lostModeStatus.text && (
+                    <div
+                      role="status"
+                      className={`p-3.5 rounded-2xl border text-xs font-bold flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                        lostModeStatus.state === 'error'
+                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                          : lostModeStatus.state === 'saving'
+                          ? 'bg-white/5 border-white/15 text-[#C8C8D6]'
+                          : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
+                      }`}
+                    >
+                      <span>{lostModeStatus.text}</span>
+                      {lostModeStatus.state === 'saved' &&
+                        cardStatus === 'lost' &&
+                        selectedCard.business_card?.slug && (
+                          <Link
+                            href={`/c/${selectedCard.business_card.slug}`}
+                            target="_blank"
+                            className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-400 text-[#0B0B0F] font-bold inline-flex items-center justify-center gap-1 shrink-0"
+                          >
+                            <span>معاينة التنبيه على البطاقة</span>
+                            <ArrowUpLeftIcon size={13} />
+                          </Link>
+                        )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                renderLockedFeatureCard('lost_mode')
+              )}
 
               {/* Card Broken Report (kept alongside Lost Mode) */}
-              <ReportBrokenCardModal
-                cardId={selectedCard.id}
-                cardCode={selectedCard.code}
-                existingReports={selectedCard.fault_reports || []}
-              />
+              {canUse('report_broken_card') ? (
+                <ReportBrokenCardModal
+                  cardId={selectedCard.id}
+                  cardCode={selectedCard.code}
+                  existingReports={selectedCard.fault_reports || []}
+                />
+              ) : (
+                renderLockedFeatureCard('report_broken_card')
+              )}
 
               {/* Optional Commercial Google Review Link (Collapsed by default on personal cards) */}
               <div className="kuwi-glass p-5 sm:p-7 rounded-3xl flex flex-col gap-4">
@@ -1873,18 +1959,22 @@ export default function UnifiedClientDashboard({
           {/* ================= TAB 4: QR CODE & VCARD (NFC LINKING STRICTLY ADMIN-ONLY) ================= */}
           {activeSection === 'share_qr' && selectedCard && (
             <div className="flex flex-col gap-6">
-              <QrCustomizerPanel
-                key={`qr-${selectedCard.id}`}
-                cardId={selectedCard.id}
-                cardPublicUrl={cardPublicUrl}
-                filenameSlug={selectedCard.business_card?.slug || selectedCard.code}
-                initialConfig={qrConfig}
-                onSaved={(saved) => {
-                  setQrConfig(saved);
-                  setSuccessMsg('تم تحديث ألوان رمز الـ QR بنجاح.');
-                  router.refresh();
-                }}
-              />
+              {canUse('qr_customizer') ? (
+                <QrCustomizerPanel
+                  key={`qr-${selectedCard.id}`}
+                  cardId={selectedCard.id}
+                  cardPublicUrl={cardPublicUrl}
+                  filenameSlug={selectedCard.business_card?.slug || selectedCard.code}
+                  initialConfig={qrConfig}
+                  onSaved={(saved) => {
+                    setQrConfig(saved);
+                    setSuccessMsg('تم تحديث ألوان رمز الـ QR بنجاح.');
+                    router.refresh();
+                  }}
+                />
+              ) : (
+                renderLockedFeatureCard('qr_customizer')
+              )}
 
               <div className={`grid grid-cols-1 ${isSuperAdmin ? 'md:grid-cols-2' : ''} gap-6`}>
                 <div className="kuwi-glass p-6 sm:p-8 rounded-3xl flex flex-col items-center text-center gap-4 max-w-lg mx-auto w-full">
@@ -2003,75 +2093,138 @@ export default function UnifiedClientDashboard({
               )}
               </div>
 
-              {selectedCard.business_card?.slug && (
-                <EmailSignatureGenerator
-                  key={`sig-${selectedCard.id}`}
-                  fullName={selectedCard.business_card.full_name}
-                  jobTitle={selectedCard.business_card.job_title}
-                  company={selectedCard.business_card.company}
-                  phone={selectedCard.business_card.phone || selectedCard.business_card.whatsapp}
-                  email={selectedCard.business_card.email}
-                  slug={selectedCard.business_card.slug}
-                  cardPublicUrl={cardPublicUrl}
-                  origin={origin}
-                />
-              )}
+              {selectedCard.business_card?.slug &&
+                (canUse('email_signature') ? (
+                  <EmailSignatureGenerator
+                    key={`sig-${selectedCard.id}`}
+                    fullName={selectedCard.business_card.full_name}
+                    jobTitle={selectedCard.business_card.job_title}
+                    company={selectedCard.business_card.company}
+                    phone={selectedCard.business_card.phone || selectedCard.business_card.whatsapp}
+                    email={selectedCard.business_card.email}
+                    slug={selectedCard.business_card.slug}
+                    cardPublicUrl={cardPublicUrl}
+                    origin={origin}
+                  />
+                ) : (
+                  renderLockedFeatureCard('email_signature')
+                ))}
             </div>
           )}
 
           {/* ================= TAB 5: LEADS ================= */}
           {activeSection === 'leads' && (
             <div className="flex flex-col gap-6">
-              {selectedCard && (
-                <BusinessCardOcrScanner key={`ocr-${selectedCard.id}`} cardId={selectedCard.id} />
-              )}
-              {selectedCard && (
-                <LeadFollowupPanel
-                  key={`followup-${selectedCard.id}`}
-                  cardId={selectedCard.id}
-                  ownerName={selectedCard.business_card?.full_name || 'فريق العمل'}
-                  companyName={selectedCard.business_card?.company || 'KUWI'}
-                  cardPublicUrl={cardPublicUrl}
-                  leads={selectedCard.leads || []}
+              {selectedCard &&
+                (canUse('ocr_card_scanner') ? (
+                  <BusinessCardOcrScanner key={`ocr-${selectedCard.id}`} cardId={selectedCard.id} />
+                ) : (
+                  renderLockedFeatureCard('ocr_card_scanner')
+                ))}
+              {selectedCard &&
+                (canUse('lead_followup') ? (
+                  <LeadFollowupPanel
+                    key={`followup-${selectedCard.id}`}
+                    cardId={selectedCard.id}
+                    ownerName={selectedCard.business_card?.full_name || 'فريق العمل'}
+                    companyName={selectedCard.business_card?.company || 'KUWI'}
+                    cardPublicUrl={cardPublicUrl}
+                    leads={selectedCard.leads || []}
+                  />
+                ) : (
+                  renderLockedFeatureCard('lead_followup')
+                ))}
+              {canUse('leads_crm') ? (
+                <LeadsCrmPanel
+                  leads={allCombinedLeads}
+                  cardSlug={selectedCard?.business_card?.slug}
                 />
+              ) : (
+                renderLockedFeatureCard('leads_crm')
               )}
-              <LeadsCrmPanel
-                leads={allCombinedLeads}
-                cardSlug={selectedCard?.business_card?.slug}
-              />
             </div>
           )}
 
           {/* ================= TAB 5B: GROWTH & AI ASSISTANT TOOLS ================= */}
           {activeSection === 'growth' && selectedCard && (
             <div className="flex flex-col gap-6">
-              <MultiPlatformReviewsPanel
-                key={`multirev-${selectedCard.id}`}
-                cardId={selectedCard.id}
-                initialReviewLinks={selectedSocials.review_links}
-                fallbackGoogleUrl={
-                  selectedCard.business_card?.google_review_url ||
-                  selectedSocials.google_review_url
-                }
-              />
-              <ReviewsAssistantPanel
-                key={`reviews-${selectedCard.id}`}
-                cardId={selectedCard.id}
-                initialPlaceId={selectedSocials.google_place_id || ''}
-              />
-              <AiArticleStudioPanel
-                key={`articles-${selectedCard.id}`}
-                cardId={selectedCard.id}
-                defaultShopName={
-                  selectedCard.business_card?.company ||
-                  selectedCard.business_card?.full_name ||
-                  'نشاطنا'
-                }
-              />
-              <MeetingNotesPanel key={`notes-${selectedCard.id}`} cardId={selectedCard.id} />
-              <IntegrationsApiPanel />
+              {canUse('multi_platform_reviews') ? (
+                <MultiPlatformReviewsPanel
+                  key={`multirev-${selectedCard.id}`}
+                  cardId={selectedCard.id}
+                  initialReviewLinks={selectedSocials.review_links}
+                  fallbackGoogleUrl={
+                    selectedCard.business_card?.google_review_url ||
+                    selectedSocials.google_review_url
+                  }
+                />
+              ) : (
+                renderLockedFeatureCard('multi_platform_reviews')
+              )}
+              {canUse('reviews_ai_assistant') ? (
+                <ReviewsAssistantPanel
+                  key={`reviews-${selectedCard.id}`}
+                  cardId={selectedCard.id}
+                  initialPlaceId={selectedSocials.google_place_id || ''}
+                />
+              ) : (
+                renderLockedFeatureCard('reviews_ai_assistant')
+              )}
+              {canUse('ai_article_studio') ? (
+                <AiArticleStudioPanel
+                  key={`articles-${selectedCard.id}`}
+                  cardId={selectedCard.id}
+                  defaultShopName={
+                    selectedCard.business_card?.company ||
+                    selectedCard.business_card?.full_name ||
+                    'نشاطنا'
+                  }
+                />
+              ) : (
+                renderLockedFeatureCard('ai_article_studio')
+              )}
+              {canUse('meeting_notes') ? (
+                <MeetingNotesPanel key={`notes-${selectedCard.id}`} cardId={selectedCard.id} />
+              ) : (
+                renderLockedFeatureCard('meeting_notes')
+              )}
+              {canUse('integrations_api') ? (
+                <IntegrationsApiPanel />
+              ) : (
+                renderLockedFeatureCard('integrations_api')
+              )}
             </div>
           )}
+
+          {/* ================= TAB 5B: 21-DAY CHALLENGE COURSE & KPI TRACKER ================= */}
+          {activeSection === 'course' &&
+            (canUse('course_21_day') ? (
+              selectedCard && selectedCard.challengeBundle ? (
+                <Course21DayPanel
+                  key={`course-${selectedCard.id}`}
+                  cardId={selectedCard.id}
+                  cardCode={selectedCard.code}
+                  initialBundle={selectedCard.challengeBundle}
+                />
+              ) : (
+                <div className="kuwi-glass p-6 rounded-3xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg font-black text-white">كورس تحدي الـ 21 يوم</h2>
+                    <p className="text-xs text-[#C8C8D6] mt-1">
+                      افتح صفحة الكورس المستقلة لمعاينة الدروس الـ 21 وخطة التحدي مباشرة.
+                    </p>
+                  </div>
+                  <Link
+                    href="/dashboard/course"
+                    className="min-h-[44px] px-5 py-2.5 kuwi-cta-lime rounded-xl text-xs inline-flex items-center justify-center shrink-0"
+                  >
+                    فتح صفحة الكورس (/dashboard/course)
+                  </Link>
+                </div>
+              )
+            ) : (
+              renderLockedFeatureCard('course_21_day')
+            ))}
 
           {/* ================= TAB 6: AUTHORIZED COMPANY FLEET ================= */}
           {activeSection === 'companies' && hasFleetAccess && selectedCompany && (
@@ -2109,51 +2262,54 @@ export default function UnifiedClientDashboard({
                 </Link>
               </div>
 
-              {selectedCard && (
-                <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10">
-                  <h3 className="text-sm font-black text-white mb-3">
-                    نقل وتحديث عهدة كارت ({selectedCard.code}) لموظف
-                  </h3>
-                  <form onSubmit={handleCustodyReassign} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <input
-                      type="text"
-                      name="full_name"
-                      required
-                      defaultValue={selectedCard.business_card?.full_name || ''}
-                      placeholder="اسم الموظف"
-                      className="px-3.5 py-2 text-xs kuwi-input"
-                    />
-                    <input
-                      type="text"
-                      name="job_title"
-                      defaultValue={selectedCard.business_card?.job_title || ''}
-                      placeholder="المسمى الوظيفي"
-                      className="px-3.5 py-2 text-xs kuwi-input"
-                    />
-                    <input
-                      type="tel"
-                      name="phone"
-                      dir="ltr"
-                      defaultValue={selectedCard.business_card?.phone || ''}
-                      placeholder="رقم الموبايل"
-                      className="px-3.5 py-2 text-xs font-mono text-left kuwi-input"
-                    />
-                    <label className="sm:col-span-2 flex items-center gap-2 cursor-pointer min-h-[44px]">
-                      <input type="checkbox" name="clear_leads" className="w-4 h-4 accent-[#C8FF2E]" />
-                      <span className="text-xs text-rose-300 font-bold">
-                        مسح سجل العملاء السابق عند نقل الكارت لموظف جديد
-                      </span>
-                    </label>
-                    <button
-                      type="submit"
-                      disabled={isPending}
-                      className="min-h-[44px] px-4 py-2 kuwi-cta-violet rounded-xl text-xs cursor-pointer"
-                    >
-                      حفظ عهدة الموظف
-                    </button>
-                  </form>
-                </div>
-              )}
+              {selectedCard &&
+                (canUse('custody_reassign') ? (
+                  <div className="p-5 rounded-2xl bg-white/[0.04] border border-white/10">
+                    <h3 className="text-sm font-black text-white mb-3">
+                      نقل وتحديث عهدة كارت ({selectedCard.code}) لموظف
+                    </h3>
+                    <form onSubmit={handleCustodyReassign} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <input
+                        type="text"
+                        name="full_name"
+                        required
+                        defaultValue={selectedCard.business_card?.full_name || ''}
+                        placeholder="اسم الموظف"
+                        className="px-3.5 py-2 text-xs kuwi-input"
+                      />
+                      <input
+                        type="text"
+                        name="job_title"
+                        defaultValue={selectedCard.business_card?.job_title || ''}
+                        placeholder="المسمى الوظيفي"
+                        className="px-3.5 py-2 text-xs kuwi-input"
+                      />
+                      <input
+                        type="tel"
+                        name="phone"
+                        dir="ltr"
+                        defaultValue={selectedCard.business_card?.phone || ''}
+                        placeholder="رقم الموبايل"
+                        className="px-3.5 py-2 text-xs font-mono text-left kuwi-input"
+                      />
+                      <label className="sm:col-span-2 flex items-center gap-2 cursor-pointer min-h-[44px]">
+                        <input type="checkbox" name="clear_leads" className="w-4 h-4 accent-[#C8FF2E]" />
+                        <span className="text-xs text-rose-300 font-bold">
+                          مسح سجل العملاء السابق عند نقل الكارت لموظف جديد
+                        </span>
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={isPending}
+                        className="min-h-[44px] px-4 py-2 kuwi-cta-violet rounded-xl text-xs cursor-pointer"
+                      >
+                        حفظ عهدة الموظف
+                      </button>
+                    </form>
+                  </div>
+                ) : (
+                  renderLockedFeatureCard('custody_reassign')
+                ))}
 
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-xs">

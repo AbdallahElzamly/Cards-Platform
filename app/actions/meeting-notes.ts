@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { consumeRateLimit } from '@/lib/rate-limit';
+import { checkAccountLevelFeaturePermission } from '@/lib/permissions-service';
 import {
   isMeetingNotesFeatureEnabled,
   summarizeMeetingTranscript,
@@ -77,6 +78,19 @@ export async function createMeetingNoteAction(payload: {
 
   if (!user) {
     return { success: false, error: 'يجب تسجيل الدخول أولاً.' };
+  }
+
+  const permGate = await checkAccountLevelFeaturePermission({
+    userId: user.id,
+    userEmail: user.email,
+    featureKey: 'meeting_notes',
+    cardId: payload.cardId || null,
+  });
+  if (!permGate.allowed) {
+    return {
+      success: false,
+      error: permGate.reasonAr || 'ملاحظات الاجتماعات السريعة غير مفعّلة في باقتك الحالية.',
+    };
   }
 
   const rate = await consumeRateLimit({

@@ -14,7 +14,6 @@ import {
   PhoneIcon,
   QrCodeIcon,
   ShieldIcon,
-  SparklesIcon,
   StarIcon,
   UsersIcon,
   WhatsAppIcon,
@@ -44,14 +43,6 @@ export default async function Home() {
       pain: 'لو مندوب ساب الشغل، انقل عهدة الكارت لموظف جديد في 5 ثواني من غير إعادة طباعة واحتفظ بكل عملاء الشركة.',
       cta: 'شوف حلول الشركات',
       icon: <BuildingIcon size={20} />,
-    },
-    {
-      href: '/restaurants',
-      badge: 'للمطاعم والكافيهات',
-      title: 'نظام الولاء والمنيو',
-      pain: 'رجّع زبونك 6 مرات بكود الكاشير اليومي، واحفظ رقمه للـ WhatsApp Retention، وحوّله أوتوماتيك على المنيو.',
-      cta: 'شوف نظام المطاعم',
-      icon: <SparklesIcon size={20} />,
     },
     {
       href: '/google-reviews',
@@ -156,7 +147,7 @@ export default async function Home() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {audienceSolutions.map((item) => (
                 <article
                   key={item.href}
@@ -349,7 +340,7 @@ export default async function Home() {
 
               <div className="kuwi-glass rounded-3xl p-7 flex flex-col justify-between gap-6">
                 <div>
-                  <div className="text-sm font-bold text-[#A78BFA] mb-2">باقات الشركات والمطاعم</div>
+                  <div className="text-sm font-bold text-[#A78BFA] mb-2">باقات الشركات وفرق المبيعات</div>
                   <div className="flex items-baseline gap-2 mb-4">
                     <span className="text-2xl font-black text-white">تأسيس مخصص حسب عدد الكروت</span>
                   </div>
@@ -364,7 +355,7 @@ export default async function Home() {
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckIcon size={16} className="text-[#C8FF2E] shrink-0" />
-                      <span>نظام ولاء المطاعم بكود الكاشير اليومي والتحويل التلقائي للمنيو</span>
+                      <span>متابعة يومية للمسحات وتوزيع المدن لجميع كروت الفريق</span>
                     </li>
                     <li className="flex items-center gap-2">
                       <CheckIcon size={16} className="text-[#C8FF2E] shrink-0" />
@@ -377,7 +368,7 @@ export default async function Home() {
                   href="/business"
                   className="min-h-[50px] py-3 px-5 kuwi-cta-violet rounded-2xl text-sm flex items-center justify-center gap-2"
                 >
-                  <span>شوف باقات الشركات والمطاعم</span>
+                  <span>شوف باقات الشركات والفرق</span>
                   <ArrowUpLeftIcon size={16} />
                 </Link>
               </div>

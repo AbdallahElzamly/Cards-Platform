@@ -11,7 +11,10 @@ import {
   isValidGooglePlaceId,
 } from '@/lib/review-monitor';
 import { generateReviewReplyDraft } from '@/lib/review-reply-ai';
+import { getOrRefreshCardReviews } from '@/lib/card-reviews-service';
+import { checkCardFeaturePermission } from '@/lib/permissions-service';
 import {
+  CardReviewsBundle,
   ReviewCountSnapshot,
   ReviewReplyDraft,
   ReviewReplyLanguage,
@@ -143,6 +146,16 @@ export async function checkReviewCountSnapshotAction(
   const auth = await getAuthorizedCard(cardId);
   if (auth.error || !auth.user) {
     return { success: false, error: auth.error || 'غير مصرح.' };
+  }
+
+  const perm = await checkCardFeaturePermission({
+    userId: auth.user.id,
+    userEmail: auth.user.email,
+    cardId,
+    featureKey: 'reviews_ai_assistant',
+  });
+  if (!perm.allowed) {
+    return { success: false, error: perm.reasonAr || 'مساعد صياغة الردود ميزة مدفوعة غير مفعّلة في باقتك الحالية.' };
   }
 
   const rate = await consumeRateLimit({
@@ -298,6 +311,16 @@ export async function generateReviewReplyDraftAction(
     return { success: false, error: auth.error || 'غير مصرح.' };
   }
 
+  const perm = await checkCardFeaturePermission({
+    userId: auth.user.id,
+    userEmail: auth.user.email,
+    cardId,
+    featureKey: 'reviews_ai_assistant',
+  });
+  if (!perm.allowed) {
+    return { success: false, error: perm.reasonAr || 'مساعد صياغة الردود ميزة مدفوعة غير مفعّلة في باقتك الحالية.' };
+  }
+
   const rate = await consumeRateLimit({
     scope: 'review_reply_ai_user',
     targetId: auth.user.id,
@@ -427,5 +450,138 @@ export async function approveReviewReplyDraftAction(
     return { success: true, approvedText: text };
   } catch {
     return { success: true, approvedText: text };
+  }
+}
+
+export async function getCardGoogleReviewsOverviewAction(
+  cardId: string,
+  forceRefresh = false
+): Promise<{ success: boolean; error?: string; bundle?: CardReviewsBundle }> {
+  const auth = await getAuthorizedCard(cardId);
+  if (auth.error || !auth.user) {
+    return { success: false, error: auth.error || 'غير مصرح.' };
+  }
+
+  const perm = await checkCardFeaturePermission({
+    userId: auth.user.id,
+    userEmail: auth.user.email,
+    cardId,
+    featureKey: 'review_analytics_overview',
+  });
+  if (!perm.allowed) {
+    return { success: false, error: perm.reasonAr || 'مؤشر تقييمات جوجل غير مفعّل في باقتك الحالية.' };
+  }
+
+  try {
+    const { data: card } = await supabaseAdmin
+      .from('cards')
+      .select('*')
+      .eq('id', cardId)
+      .maybeSingle();
+
+    const { data: bc } = await supabaseAdmin
+      .from('business_cards')
+      .select('social_links')
+      .eq('card_id', cardId)
+      .maybeSingle();
+
+    const socials = parseSocialLinks(bc?.social_links);
+    const cardObj = (card || {}) as {
+      google_place_id?: string | null;
+      google_place_name?: string | null;
+    };
+
+    const placeId = cardObj.google_place_id || socials.google_place_id || null;
+    const placeName = cardObj.google_place_name || null;
+
+    const bundle = await getOrRefreshCardReviews({
+      cardId,
+      placeId,
+      placeName,
+      forceRefresh,
+      actorUserId: auth.user.id,
+    });
+
+    return { success: true, bundle };
+  } catch (err) {
+    console.error('getCardGoogleReviewsOverviewAction error:', err);
+    return { success: false, error: 'تعذر تحميل بيانات تقييمات المكان حالياً.' };
+  }
+}
+
+export async function adminRefreshClientReviewsAction(
+  cardId: string
+): Promise<{ success: boolean; error?: string; bundle?: CardReviewsBundle }> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user || !isSuperAdminEmail(user.email)) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  return getCardGoogleReviewsOverviewAction(cardId, true);
+}
+
+export async function adminSetBaselineManualAction(
+  cardId: string,
+  payload: { rating: number | null; reviewCount: number; capturedAt?: string }
+): Promise<{ success: boolean; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user || !isSuperAdminEmail(user.email)) {
+    return { success: false, error: 'غير مصرح بالدخول (مشرف النظام فقط).' };
+  }
+
+  const safeCount = Math.max(0, Math.round(Number(payload.reviewCount || 0)));
+  let safeRating: number | null = null;
+  if (payload.rating !== null && payload.rating !== undefined && !Number.isNaN(Number(payload.rating))) {
+    safeRating = Math.min(5, Math.max(0, Math.round(Number(payload.rating) * 100) / 100));
+  }
+
+  const capturedAt =
+    payload.capturedAt && !Number.isNaN(new Date(payload.capturedAt).getTime())
+      ? new Date(payload.capturedAt).toISOString()
+      : new Date().toISOString();
+
+  try {
+    const { data: card } = await supabaseAdmin
+      .from('cards')
+      .select('*')
+      .eq('id', cardId)
+      .maybeSingle();
+
+    const cardObj = (card || {}) as {
+      google_place_id?: string | null;
+      google_place_name?: string | null;
+    };
+
+    const { error } = await supabaseAdmin.from('card_review_baselines').upsert(
+      {
+        card_id: cardId,
+        place_id: cardObj.google_place_id || null,
+        place_name: cardObj.google_place_name || null,
+        baseline_rating: safeRating,
+        baseline_review_count: safeCount,
+        source_provider: 'manual_initial',
+        captured_by: user.id,
+        captured_at: capturedAt,
+      },
+      { onConflict: 'card_id' }
+    );
+
+    if (error) {
+      return { success: false, error: `تعذر حفظ خط الأساس: ${error.message}` };
+    }
+
+    revalidatePath('/admin');
+    revalidatePath('/dashboard');
+    return { success: true };
+  } catch {
+    return { success: false, error: 'تعذر حفظ خط الأساس.' };
   }
 }

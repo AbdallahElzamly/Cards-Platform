@@ -68,8 +68,8 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
     );
   }
 
-  // Record scan (bot-filtered, owner/logged-in excluded, rate-limited)
-  await recordCardScan(card.id, scanSource);
+  // Record scan (bot-filtered, owner/admin excluded, rate-limited)
+  await recordCardScan(card.id, scanSource, card.owner_id);
 
   // 2. If suspended
   if (card.status === 'suspended') {
@@ -118,8 +118,11 @@ export default async function DynamicGatewayPage({ params, searchParams }: PageP
 
   // 5. If active -> route based on product type
   if (card.product === 'review') {
+    if (!card.target_url) {
+      redirect(`/activate/${encodeURIComponent(card.code)}`);
+    }
     const check = validateSafeExternalUrl(card.target_url);
-    redirect(check.ok ? check.url : '/');
+    redirect(check.ok ? check.url : `/activate/${encodeURIComponent(card.code)}`);
   }
 
   if (card.product === 'business') {

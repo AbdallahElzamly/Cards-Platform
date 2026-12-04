@@ -67,7 +67,7 @@ export default function LeadsCrmPanel({ leads, cardSlug }: LeadsCrmPanelProps) {
       if (!q) return true;
       return (
         l.visitor_name.toLowerCase().includes(q) ||
-        l.visitor_phone.toLowerCase().includes(q) ||
+        (l.visitor_phone || '').toLowerCase().includes(q) ||
         (l.visitor_email || '').toLowerCase().includes(q) ||
         (l.tags || []).some((t) => t.toLowerCase().includes(q)) ||
         (l.crm_notes || '').toLowerCase().includes(q)
@@ -223,7 +223,8 @@ export default function LeadsCrmPanel({ leads, cardSlug }: LeadsCrmPanelProps) {
       ) : (
         <div className="flex flex-col gap-3">
           {filteredLeads.map((lead) => {
-            const cleanWa = lead.visitor_phone.replace(/\D/g, '').replace(/^0/, '20');
+            const phoneVal = lead.visitor_phone || '';
+            const cleanWa = phoneVal.replace(/\D/g, '').replace(/^0/, '20');
             const tier = getLeadScoreTierAr(lead.lead_score);
             const isEditing = editingLeadId === lead.id;
 
@@ -256,22 +257,26 @@ export default function LeadsCrmPanel({ leads, cardSlug }: LeadsCrmPanelProps) {
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <a
-                      href={`https://wa.me/${cleanWa}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[40px] px-3 py-1.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 rounded-xl text-xs font-bold inline-flex items-center gap-1"
-                    >
-                      <WhatsAppIcon size={13} />
-                      <span>واتساب</span>
-                    </a>
-                    <a
-                      href={`tel:${lead.visitor_phone}`}
-                      className="min-h-[40px] px-3 py-1.5 bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold inline-flex items-center gap-1"
-                    >
-                      <PhoneIcon size={13} />
-                      <span>اتصال</span>
-                    </a>
+                    {phoneVal && (
+                      <>
+                        <a
+                          href={`https://wa.me/${cleanWa}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[40px] px-3 py-1.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 rounded-xl text-xs font-bold inline-flex items-center gap-1"
+                        >
+                          <WhatsAppIcon size={13} />
+                          <span>واتساب</span>
+                        </a>
+                        <a
+                          href={`tel:${phoneVal}`}
+                          className="min-h-[40px] px-3 py-1.5 bg-white/5 text-white border border-white/10 rounded-xl text-xs font-bold inline-flex items-center gap-1"
+                        >
+                          <PhoneIcon size={13} />
+                          <span>اتصال</span>
+                        </a>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() =>

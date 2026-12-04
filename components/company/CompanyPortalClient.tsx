@@ -386,7 +386,8 @@ export default function CompanyPortalClient({ company, cards }: CompanyPortalCli
                 </thead>
                 <tbody className="divide-y divide-neutral-100">
                   {allLeads.map((lead) => {
-                    const cleanWa = lead.visitor_phone.replace(/\D/g, '').replace(/^0/, '20');
+                    const phoneVal = lead.visitor_phone || '';
+                    const cleanWa = phoneVal.replace(/\D/g, '').replace(/^0/, '20');
                     return (
                       <tr key={lead.id}>
                         <td className="py-3 pr-2 font-semibold text-neutral-900">
@@ -396,28 +397,32 @@ export default function CompanyPortalClient({ company, cards }: CompanyPortalCli
                           {lead.visitor_name}
                         </td>
                         <td className="py-3 px-2 font-mono" dir="ltr">
-                          {lead.visitor_phone}
+                          {phoneVal || lead.visitor_email || '—'}
                         </td>
                         <td className="py-3 px-2 text-neutral-500">{lead.visitor_note || '—'}</td>
                         <td className="py-3 pl-2 text-left">
-                          <div className="inline-flex items-center gap-1.5">
-                            <a
-                              href={`https://wa.me/${cleanWa}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg font-semibold inline-flex items-center gap-1"
-                            >
-                              <WhatsAppIcon size={13} />
-                              <span>واتساب</span>
-                            </a>
-                            <a
-                              href={`tel:${lead.visitor_phone}`}
-                              className="px-2.5 py-1 bg-neutral-100 text-neutral-800 rounded-lg font-semibold inline-flex items-center gap-1"
-                            >
-                              <PhoneIcon size={13} />
-                              <span>اتصال</span>
-                            </a>
-                          </div>
+                          {phoneVal ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <a
+                                href={`https://wa.me/${cleanWa}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg font-semibold inline-flex items-center gap-1"
+                              >
+                                <WhatsAppIcon size={13} />
+                                <span>واتساب</span>
+                              </a>
+                              <a
+                                href={`tel:${phoneVal}`}
+                                className="px-2.5 py-1 bg-neutral-100 text-neutral-800 rounded-lg font-semibold inline-flex items-center gap-1"
+                              >
+                                <PhoneIcon size={13} />
+                                <span>اتصال</span>
+                              </a>
+                            </div>
+                          ) : (
+                            <span className="text-neutral-400">—</span>
+                          )}
                         </td>
                       </tr>
                     );

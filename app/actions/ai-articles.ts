@@ -9,6 +9,7 @@ import {
   generateEgyptianArabicArticleDraft,
   sanitizeGeneratedArticleText,
 } from '@/lib/ai-article-generator';
+import { checkCardFeaturePermission } from '@/lib/permissions-service';
 import { BlogPostRecord } from '@/types/smart-cards';
 
 async function getAuthorizedCard(cardId: string) {
@@ -100,6 +101,16 @@ export async function generateShopArticleDraftAction(
   const auth = await getAuthorizedCard(cardId);
   if (auth.error || !auth.user) {
     return { success: false, error: auth.error || 'غير مصرح.' };
+  }
+
+  const permGate = await checkCardFeaturePermission({
+    cardId,
+    featureKey: 'ai_article_studio',
+    userId: auth.user.id,
+    userEmail: auth.user.email,
+  });
+  if (!permGate.allowed) {
+    return { success: false, error: permGate.reasonAr || 'استوديو المقالات غير مفعّل في باقتك الحالية.' };
   }
 
   const rate = await consumeRateLimit({

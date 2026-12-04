@@ -5,6 +5,8 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getServerSupabaseEnv } from '@/lib/env';
 import { consumeRateLimit } from '@/lib/rate-limit';
 
+import { isSuperAdminEmail } from '@/lib/admin-auth';
+
 export type ScanTrafficSource = 'nfc' | 'qr' | 'direct' | 'share';
 
 const BOT_USER_AGENT_PATTERN =
@@ -22,9 +24,21 @@ export function normalizeTrafficSource(raw?: string | null): ScanTrafficSource {
   return 'direct';
 }
 
+function sanitizeGeoHeader(raw: string | null, maxLen = 64): string | null {
+  if (!raw) return null;
+  let val = raw;
+  try {
+    val = decodeURIComponent(raw);
+  } catch {
+    val = raw;
+  }
+  return val.replace(/[\r\n\t\0<>]/g, '').trim().slice(0, maxLen) || null;
+}
+
 export async function recordCardScan(
   cardId: string,
-  source: ScanTrafficSource = 'direct'
+  source: ScanTrafficSource = 'direct',
+  cardOwnerId?: string | null
 ): Promise<void> {
   if (!cardId) return;
 
@@ -46,7 +60,7 @@ export async function recordCardScan(
       return;
     }
 
-    // 3. Exclude card owner and ANY logged-in platform user from inflating visit counts
+    // 3. Exclude ONLY the card owner or super-admin from inflating visit counts
     try {
       const env = getServerSupabaseEnv();
       if (env.isAuthConfigured) {
@@ -54,12 +68,15 @@ export async function recordCardScan(
         const {
           data: { user },
         } = await supabase.auth.getUser();
-        if (user) {
+        if (
+          user &&
+          ((cardOwnerId && user.id === cardOwnerId) || isSuperAdminEmail(user.email))
+        ) {
           return;
         }
       }
     } catch {
-      // Proceed only when auth check fails cleanly without a logged-in session
+      // Proceed cleanly when auth check fails without a session
     }
 
     const perCardLimit = await consumeRateLimit({
@@ -84,48 +101,56 @@ export async function recordCardScan(
       return;
     }
 
-    const rawCity = hdrs.get('cf-ipcity') || hdrs.get('x-vercel-ip-city') || null;
+    const city = sanitizeGeoHeader(hdrs.get('cf-ipcity') || hdrs.get('x-vercel-ip-city'));
+    const region = sanitizeGeoHeader(
+      hdrs.get('cf-region') || hdrs.get('cf-region-code') || hdrs.get('x-vercel-ip-country-region')
+    );
     const rawCountry = hdrs.get('cf-ipcountry') || hdrs.get('x-vercel-ip-country') || null;
-
-    let city: string | null = rawCity;
-    if (rawCity) {
-      try {
-        city = decodeURIComponent(rawCity);
-      } catch {
-        city = rawCity;
-      }
-      city = city.replace(/[\r\n\t\0<>]/g, '').trim().slice(0, 64) || null;
-    }
-
     const sanitizedCountry = rawCountry
       ? rawCountry.replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 2) || null
       : null;
 
-    // Never store raw client IPs in scans; only sanitized city/country + device_type + source
+    // Never store raw client IPs or GPS in scans; only approximate city/region/country + device_type + source
     const admin = getSupabaseAdmin();
     const payload = {
       card_id: cardId,
       device_type: detectDeviceType(userAgent),
       city,
+      region,
       country: sanitizedCountry,
       source,
     };
 
     const { error: insertErr } = await admin.from('scans').insert(payload);
 
-    // Graceful fallback if migration 20261129_kuwi_analytics_privacy_loyalty.sql has not been applied yet
+    // Graceful fallback if region or source column has not been migrated yet
     if (
       insertErr &&
       (insertErr.code === '42703' ||
         insertErr.code === 'PGRST204' ||
+        insertErr.message?.includes('region') ||
         insertErr.message?.includes('source'))
     ) {
-      await admin.from('scans').insert({
+      const { error: retryErr } = await admin.from('scans').insert({
         card_id: cardId,
         device_type: payload.device_type,
         city,
         country: sanitizedCountry,
+        source,
       });
+      if (
+        retryErr &&
+        (retryErr.code === '42703' ||
+          retryErr.code === 'PGRST204' ||
+          retryErr.message?.includes('source'))
+      ) {
+        await admin.from('scans').insert({
+          card_id: cardId,
+          device_type: payload.device_type,
+          city,
+          country: sanitizedCountry,
+        });
+      }
     }
   } catch (err) {
     console.error('recordCardScan error:', err);

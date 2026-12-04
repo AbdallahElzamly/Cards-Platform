@@ -19,12 +19,19 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
     const visitorPhoneRaw = formData.get('visitor_phone')?.toString()?.trim() || '';
     const visitorEmailRaw = formData.get('visitor_email')?.toString()?.trim() || '';
     const visitorNoteRaw = formData.get('visitor_note')?.toString()?.trim() || '';
+    const consentRaw = formData.get('consent_given')?.toString()?.trim() || '';
+    const consentGiven = consentRaw === '1' || consentRaw === 'true' || consentRaw === 'on';
+    const consentTextRaw =
+      formData.get('consent_text')?.toString()?.trim().slice(0, 300) || null;
     const rawSource = formData.get('source')?.toString()?.trim() || 'direct';
     const source =
       rawSource === 'nfc' || rawSource === 'qr' || rawSource === 'share' ? rawSource : 'direct';
 
-    if (!businessCardId || !visitorName || !visitorPhoneRaw) {
-      return { success: false, error: 'الاسم ورقم الموبايل مطلوبان.' };
+    if (!businessCardId || !visitorName || (!visitorPhoneRaw && !visitorEmailRaw)) {
+      return {
+        success: false,
+        error: 'اكتب اسمك ورقم موبايلك أو بريدك الإلكتروني (أو اضغط تخطي للحفظ مباشرة).',
+      };
     }
 
     // 2. Strict field length caps
@@ -46,15 +53,18 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
       return { success: false, error: 'الملاحظة طويلة جداً (الحد الأقصى 500 حرف).' };
     }
 
-    // 3. Validate Egyptian mobile format (+201xxxxxxxxx -> normalized 01xxxxxxxxx for display)
-    const canonicalPhone = normalizeEgyptianPhone(visitorPhoneRaw);
-    if (!canonicalPhone) {
-      return {
-        success: false,
-        error: 'يرجى إدخال رقم موبايل مصري صحيح (مثال: 01012345678).',
-      };
+    // 3. Validate Egyptian mobile format when phone is provided (+201xxxxxxxxx -> normalized 01xxxxxxxxx)
+    let cleanPhone: string | null = null;
+    if (visitorPhoneRaw) {
+      const canonicalPhone = normalizeEgyptianPhone(visitorPhoneRaw);
+      if (!canonicalPhone) {
+        return {
+          success: false,
+          error: 'يرجى إدخال رقم موبايل مصري صحيح (مثال: 01012345678).',
+        };
+      }
+      cleanPhone = `0${canonicalPhone.slice(3)}`;
     }
-    const cleanPhone = `0${canonicalPhone.slice(3)}`;
 
     // 4. Rate limit per-card & per-IP (15 minutes window)
     const [cardLimit, ipLimit] = await Promise.all([
@@ -92,7 +102,7 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
     }
 
     const initialScore = computeLeadScore({
-      visitor_phone: cleanPhone,
+      visitor_phone: cleanPhone || '',
       visitor_email: visitorEmailRaw || null,
       visitor_note: visitorNoteRaw || null,
       source,
@@ -108,13 +118,17 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
       source,
       stage: 'new',
       lead_score: initialScore,
+      consent_given: consentGiven,
+      consent_text: consentTextRaw,
     });
 
     if (insertErr) {
-      // Fallback if source/visitor_email/CRM columns haven't been migrated yet
+      // Fallback if consent/source/visitor_email/CRM columns haven't been migrated yet
       if (
         insertErr.code === '42703' ||
         insertErr.code === 'PGRST204' ||
+        insertErr.code === '23502' ||
+        insertErr.message?.includes('consent_') ||
         insertErr.message?.includes('source') ||
         insertErr.message?.includes('visitor_email') ||
         insertErr.message?.includes('lead_score') ||
@@ -123,7 +137,7 @@ export async function submitCardLeadAction(formData: FormData): Promise<{ succes
         const { error: fallbackErr } = await supabaseAdmin.from('card_leads').insert({
           business_card_id: businessCardId,
           visitor_name: visitorName,
-          visitor_phone: cleanPhone,
+          visitor_phone: cleanPhone || visitorEmailRaw || '',
           visitor_note: visitorNoteRaw || null,
         });
         if (!fallbackErr) {

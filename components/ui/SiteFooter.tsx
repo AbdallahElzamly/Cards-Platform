@@ -17,7 +17,6 @@ const LEGAL_LINKS = [
 const PRODUCT_LINKS = [
   { href: '/individuals', label: 'الأفراد' },
   { href: '/business', label: 'الشركات' },
-  { href: '/restaurants', label: 'ولاء المطاعم' },
   { href: '/google-reviews', label: 'تقييمات جوجل' },
 ];
 

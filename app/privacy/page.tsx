@@ -97,6 +97,13 @@ export default async function PrivacyPage() {
               لأصحاب الكروت المسجلين: بنحفظ البريد الإلكتروني وبيانات البطاقة اللي بتختار تعرضها، وبنستخدم كوكيز أساسية لتسجيل الدخول وحفظ حالة الكارت للفتح بدون إنترنت (PWA) على متصفحك.
             </p>
           </section>
+
+          <section className="flex flex-col gap-2.5">
+            <h2 className="text-base sm:text-lg font-black text-[#C8FF2E]">7. إحصائيات المسح والموقع التقريبي (Scan Geo-Analytics)</h2>
+            <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">
+              عند لمس أو مسح أي كارت KUWI (شخصي، أعمال، فرق مبيعات، أو تقييمات)، بنسجّل فقط وقت المسح، نوع الجهاز، مصدر المسح (NFC أو QR)، والموقع التقريبي (المدينة والمنطقة والدولة) من ترويسات الشبكة (Cloudflare) لإظهار إحصائيات التفاعل لصاحب الكارت. <strong className="text-white">لا نطلب إذن الموقع (GPS) ولا نجمع موقعك الدقيق ولا نخزّن عنوان IP الخام أبداً.</strong>
+            </p>
+          </section>
         </article>
       </main>
     </div>

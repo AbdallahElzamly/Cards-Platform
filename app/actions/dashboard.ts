@@ -12,8 +12,14 @@ import {
 } from '@/lib/qr-contrast';
 import { findAuthUserByEmail } from '@/app/actions/admin';
 import { normalizeReviewLinks } from '@/lib/multi-reviews';
+import { resolveGoogleMapsReviewLink } from '@/lib/google-maps-resolver';
+import { captureInitialReviewBaselineIfMissing } from '@/lib/card-reviews-service';
+import { canActorEditCardTarget, canActorReportBrokenCard } from '@/lib/ownership';
+import { checkCardFeaturePermission } from '@/lib/permissions-service';
+import { consumeRateLimit } from '@/lib/rate-limit';
 import {
   CardDesignLayout,
+  CardFaultReason,
   CardSocialLinks,
   CardStatus,
   CardSurfaceTheme,
@@ -773,10 +779,75 @@ export async function updateBusinessCardAction(
   }
 }
 
+export async function previewMerchantMapsLinkAction(
+  cardId: string,
+  mapsInput: string
+): Promise<{
+  success: boolean;
+  error?: string;
+  preview?: {
+    placeName: string;
+    placeId: string | null;
+    reviewUrl: string;
+    resolvedFromShortLink: boolean;
+  };
+}> {
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return { success: false, error: 'يجب تسجيل الدخول أولاً.' };
+  }
+
+  try {
+    const rate = await consumeRateLimit({
+      scope: 'maps_resolve_ip',
+      targetId: 'global',
+      maxRequests: 20,
+      windowSeconds: 600,
+    });
+    if (!rate.allowed) {
+      return { success: false, error: 'محاولات فحص كثيرة في وقت قصير. استنى شوية وجرب تاني.' };
+    }
+
+    const { data: card } = await supabaseAdmin
+      .from('cards')
+      .select('id, owner_id, batch_name, status')
+      .eq('id', cardId)
+      .maybeSingle();
+
+    if (!card || !(await canUserManageCard(user, card))) {
+      return { success: false, error: 'غير مصرح لك بفحص هذا الكارت.' };
+    }
+
+    const resolved = await resolveGoogleMapsReviewLink(mapsInput);
+    if (!resolved.ok) {
+      return { success: false, error: resolved.error };
+    }
+
+    return {
+      success: true,
+      preview: {
+        placeName: resolved.placeName,
+        placeId: resolved.placeId,
+        reviewUrl: resolved.reviewUrl,
+        resolvedFromShortLink: resolved.resolvedFromShortLink,
+      },
+    };
+  } catch (err: unknown) {
+    return { success: false, error: getErrMsg(err, 'تعذر فحص الرابط.') };
+  }
+}
+
 export async function updateReviewCardTargetUrlAction(
   cardId: string,
-  targetUrl: string
-): Promise<{ success: boolean; error?: string }> {
+  targetUrl: string,
+  reason?: string
+): Promise<{
+  success: boolean;
+  error?: string;
+  placeName?: string;
+  targetUrl?: string;
+  changeCount?: number;
+}> {
   const user = await getAuthenticatedUser();
   if (!user) {
     return { success: false, error: 'يجب تسجيل الدخول أولاً.' };
@@ -785,35 +856,224 @@ export async function updateReviewCardTargetUrlAction(
   try {
     const { data: card } = await supabaseAdmin
       .from('cards')
-      .select('id, code, owner_id, batch_name, status')
+      .select('*')
       .eq('id', cardId)
       .single();
 
-    if (!card || !(await canUserManageCard(user, card))) {
-      return { success: false, error: 'غير مصرح لك بتعديل هذا الكارت.' };
+    if (!card) {
+      return { success: false, error: 'الكارت غير موجود.' };
     }
 
-    if (card.status === 'suspended' && !isSuperAdminEmail(user.email)) {
-      return { success: false, error: 'هذا الكارت موقوف من الإدارة.' };
+    const isSuper = isSuperAdminEmail(user.email);
+    const isCompanyMgr = await canUserManageCard(user, card);
+    const editCheck = canActorEditCardTarget(
+      {
+        actorUserId: user.id,
+        actorEmail: user.email,
+        isSuperAdmin: isSuper,
+        isCompanyManager: isCompanyMgr,
+      },
+      card
+    );
+
+    if (!editCheck.allowed) {
+      return { success: false, error: editCheck.reason || 'غير مصرح لك بتعديل هذا الكارت.' };
     }
 
-    const urlCheck = validateSafeExternalUrl(targetUrl);
-    if (!urlCheck.ok) {
-      return { success: false, error: urlCheck.error };
+    const permGate = await checkCardFeaturePermission({
+      cardId,
+      featureKey: 'review_target_manage',
+      userId: user.id,
+      userEmail: user.email,
+    });
+    if (!permGate.allowed) {
+      return { success: false, error: permGate.reasonAr || 'هذه الميزة غير مفعّلة في باقتك الحالية.' };
     }
+
+    const resolved = await resolveGoogleMapsReviewLink(targetUrl);
+    let finalUrl: string;
+    let finalPlaceId: string | null = null;
+    let finalPlaceName: string | null = null;
+
+    if (resolved.ok) {
+      finalUrl = resolved.reviewUrl;
+      finalPlaceId = resolved.placeId;
+      finalPlaceName = resolved.placeName;
+    } else {
+      const urlCheck = validateSafeExternalUrl(targetUrl);
+      if (!urlCheck.ok) {
+        return { success: false, error: resolved.error || urlCheck.error };
+      }
+      finalUrl = urlCheck.url;
+    }
+
+    const prevCount =
+      typeof (card as { target_change_count?: number }).target_change_count === 'number'
+        ? (card as { target_change_count: number }).target_change_count
+        : 0;
+    const nextChangeCount = prevCount + 1;
 
     const { error } = await supabaseAdmin
       .from('cards')
-      .update({ target_url: urlCheck.url, status: 'active' })
+      .update({
+        target_url: finalUrl,
+        google_place_id: finalPlaceId,
+        google_place_name: finalPlaceName,
+        target_change_count: nextChangeCount,
+        status: 'active',
+      })
       .eq('id', cardId);
 
-    if (error) throw error;
+    if (
+      error &&
+      (error.code === '42703' ||
+        error.code === 'PGRST204' ||
+        error.message?.includes('google_place_id') ||
+        error.message?.includes('target_change_count'))
+    ) {
+      const { error: fallbackErr } = await supabaseAdmin
+        .from('cards')
+        .update({ target_url: finalUrl, status: 'active' })
+        .eq('id', cardId);
+      if (fallbackErr) throw fallbackErr;
+    } else if (error) {
+      throw error;
+    }
+
+    // Best-effort target change audit log
+    try {
+      await supabaseAdmin.from('card_target_changes').insert({
+        card_id: cardId,
+        changed_by_user_id: user.id,
+        changed_by_email: user.email || null,
+        changed_by_role: isSuper ? 'admin' : 'merchant',
+        old_target_url: card.target_url || null,
+        new_target_url: finalUrl,
+        old_place_name: (card as { google_place_name?: string | null }).google_place_name || null,
+        new_place_name: finalPlaceName,
+        old_place_id: (card as { google_place_id?: string | null }).google_place_id || null,
+        new_place_id: finalPlaceId,
+        reason: reason?.trim().slice(0, 200) || null,
+      });
+    } catch {
+      // table pending migration
+    }
+
+    if (finalPlaceId) {
+      await captureInitialReviewBaselineIfMissing({
+        cardId,
+        placeId: finalPlaceId,
+        placeName: finalPlaceName,
+        capturedBy: user.id,
+      });
+    }
 
     revalidatePath('/dashboard');
+    revalidatePath('/admin');
     revalidatePath(`/q/${card.code}`);
-    return { success: true };
+    return {
+      success: true,
+      placeName: finalPlaceName || undefined,
+      targetUrl: finalUrl,
+      changeCount: nextChangeCount,
+    };
   } catch (err: unknown) {
     return { success: false, error: getErrMsg(err, 'فشل تحديث الرابط') };
+  }
+}
+
+export async function reportBrokenCardAction(payload: {
+  cardId: string;
+  reason: CardFaultReason;
+  note?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return { success: false, error: 'يجب تسجيل الدخول أولاً.' };
+  }
+
+  try {
+    const rate = await consumeRateLimit({
+      scope: 'fault_report_user',
+      targetId: user.id,
+      maxRequests: 5,
+      windowSeconds: 3600,
+    });
+    if (!rate.allowed) {
+      return { success: false, error: 'تم إرسال عدة بلاغات مؤخراً. يرجى الانتظار قليلاً.' };
+    }
+
+    const validReasons = new Set<CardFaultReason>([
+      'nfc_dead',
+      'qr_damaged',
+      'physical_broken',
+      'wrong_print',
+      'other',
+    ]);
+    if (!validReasons.has(payload.reason)) {
+      return { success: false, error: 'اختر سبب العطل الصحيح.' };
+    }
+
+    const { data: card } = await supabaseAdmin
+      .from('cards')
+      .select('id, owner_id, batch_name, status')
+      .eq('id', payload.cardId)
+      .maybeSingle();
+
+    if (!card) {
+      return { success: false, error: 'الكارت غير موجود.' };
+    }
+
+    const isSuper = isSuperAdminEmail(user.email);
+    const isCompanyMgr = await canUserManageCard(user, card);
+    const canReport = canActorReportBrokenCard(
+      {
+        actorUserId: user.id,
+        actorEmail: user.email,
+        isSuperAdmin: isSuper,
+        isCompanyManager: isCompanyMgr,
+      },
+      card
+    );
+    if (!canReport.allowed) {
+      return { success: false, error: canReport.reason || 'غير مصرح لك بالإبلاغ.' };
+    }
+
+    const permGate = await checkCardFeaturePermission({
+      cardId: card.id,
+      featureKey: 'report_broken_card',
+      userId: user.id,
+      userEmail: user.email,
+    });
+    if (!permGate.allowed) {
+      return { success: false, error: permGate.reasonAr || 'هذه الميزة غير مفعّلة في باقتك الحالية.' };
+    }
+
+    const cleanNote = (payload.note || '').trim().slice(0, 500) || null;
+    const { error } = await supabaseAdmin.from('card_fault_reports').insert({
+      card_id: card.id,
+      reported_by_user_id: user.id,
+      reported_by_email: user.email || null,
+      reason: payload.reason,
+      note: cleanNote,
+      status: 'open',
+    });
+
+    if (error) {
+      if (error.code === '42P01' || error.code === 'PGRST205') {
+        return {
+          success: false,
+          error: 'خدمة بلاغات الكارت التالف تحتاج تطبيق تحديث قاعدة البيانات (Phase A) أولاً.',
+        };
+      }
+      throw error;
+    }
+
+    revalidatePath('/dashboard');
+    revalidatePath('/admin');
+    return { success: true };
+  } catch (err: unknown) {
+    return { success: false, error: getErrMsg(err, 'تعذر إرسال بلاغ العطل.') };
   }
 }
 
@@ -835,6 +1095,16 @@ export async function updateCardStatusModeAction(
 
     if (!card || !(await canUserManageCard(user, card))) {
       return { success: false, error: 'غير مصرح لك بتغيير حالة الكارت.' };
+    }
+
+    const permGate = await checkCardFeaturePermission({
+      cardId,
+      featureKey: 'lost_mode',
+      userId: user.id,
+      userEmail: user.email,
+    });
+    if (!permGate.allowed) {
+      return { success: false, error: permGate.reasonAr || 'ميزة وضع الفقدان غير مفعّلة في باقتك الحالية.' };
     }
 
     const isAdmin = isSuperAdminEmail(user.email);
@@ -915,6 +1185,16 @@ export async function reassignCardCustodyAction(
 
     if (!card || !(await canUserManageCard(user, card))) {
       return { success: false, error: 'غير مصرح لك بنقل عهدة هذا الكارت.' };
+    }
+
+    const permGate = await checkCardFeaturePermission({
+      cardId,
+      featureKey: 'custody_reassign',
+      userId: user.id,
+      userEmail: user.email,
+    });
+    if (!permGate.allowed) {
+      return { success: false, error: permGate.reasonAr || 'نقل عهدة الكارت متاح لمدير الشركة فقط.' };
     }
 
     const { data: existingBc } = await supabaseAdmin
@@ -1173,6 +1453,16 @@ export async function updateCardQrConfigAction(
       return { success: false, error: 'غير مصرح لك بتعديل هذا الكارت.' };
     }
 
+    const permGate = await checkCardFeaturePermission({
+      cardId: card.id,
+      featureKey: 'qr_customizer',
+      userId: user.id,
+      userEmail: user.email,
+    });
+    if (!permGate.allowed) {
+      return { success: false, error: permGate.reasonAr || 'تخصيص رمز QR مقفول على باقتك الحالية.' };
+    }
+
     const { data: existingBc } = await supabaseAdmin
       .from('business_cards')
       .select('id, slug, social_links')
@@ -1223,6 +1513,16 @@ export async function updateCardReviewLinksAction(
 
     if (!card || !(await canUserManageCard(user, card))) {
       return { success: false, error: 'غير مصرح لك بتعديل هذا الكارت.' };
+    }
+
+    const permGate = await checkCardFeaturePermission({
+      cardId: card.id,
+      featureKey: 'multi_platform_reviews',
+      userId: user.id,
+      userEmail: user.email,
+    });
+    if (!permGate.allowed) {
+      return { success: false, error: permGate.reasonAr || 'ميزة تقييمات المنصات المتعددة مقفولة — تواصل مع KUWI للتفعيل.' };
     }
 
     for (const item of rawLinks || []) {

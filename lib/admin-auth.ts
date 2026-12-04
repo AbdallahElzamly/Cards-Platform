@@ -7,7 +7,9 @@ const DEFAULT_SUPER_ADMIN_EMAILS = [
 ];
 
 export function getSuperAdminEmails(): string[] {
-  const rawEnv = process.env.ADMIN_EMAILS || '';
+  const rawEnv = [process.env.ADMIN_EMAILS || '', process.env.SUPER_ADMIN_EMAILS || '']
+    .filter(Boolean)
+    .join(',');
   const fromEnv = rawEnv
     .split(',')
     .map((e) => e.trim().toLowerCase())

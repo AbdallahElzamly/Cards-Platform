@@ -80,17 +80,41 @@ export default async function CompanyPortalPage({ params }: PageProps) {
     cardsQuery = cardsQuery.eq('batch_name', company.batch_name);
   }
 
-  const { data: rawCards } = await cardsQuery;
+  const { data: rawCards, error: cardsErr } = await cardsQuery;
+  if (cardsErr) {
+    console.error('CompanyPortalPage cards query error:', cardsErr);
+    return (
+      <div className="min-h-screen kuwi-ambient-bg flex items-center justify-center p-4 font-sans text-white" dir="rtl">
+        <div className="max-w-md w-full kuwi-glass rounded-3xl p-8 text-center">
+          <h1 className="text-xl font-black text-white mb-2">تعذر تحميل كروت الشركة</h1>
+          <p className="text-sm text-[#C8C8D6] mb-6">
+            حدث خطأ في الاتصال بقاعدة البيانات ({cardsErr.code || 'DB_ERROR'}). تأكد من إعدادات السيرفر وحاول مجدداً.
+          </p>
+          <Link
+            href="/dashboard"
+            className="inline-flex min-h-[46px] items-center justify-center px-6 py-2.5 kuwi-cta-lime rounded-xl text-sm"
+          >
+            الرجوع للوحة التحكم
+          </Link>
+        </div>
+      </div>
+    );
+  }
   const cards = rawCards || [];
   const cardIds = cards.map((c: { id: string }) => c.id);
 
   let cardsWithDetails: CardWithDetails[] = [];
 
   if (cardIds.length > 0) {
-    const [{ data: businessCards }, { data: scans }] = await Promise.all([
+    const [
+      { data: businessCards, error: bcErr },
+      { data: scans, error: scansErr },
+    ] = await Promise.all([
       supabaseAdmin.from('business_cards').select('*').in('card_id', cardIds),
       supabaseAdmin.from('scans').select('card_id').in('card_id', cardIds),
     ]);
+    if (bcErr) console.error('CompanyPortalPage business_cards error:', bcErr);
+    if (scansErr) console.error('CompanyPortalPage scans error:', scansErr);
 
     const bcByCardId = new Map<string, BusinessCard>();
     const bcIds: string[] = [];

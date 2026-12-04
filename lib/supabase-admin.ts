@@ -2,8 +2,6 @@ import 'server-only';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { getServerSupabaseEnv } from '@/lib/env';
 
-let cachedAdminClient: SupabaseClient | null = null;
-
 export function getSupabaseAdmin(): SupabaseClient {
   const env = getServerSupabaseEnv();
   if (!env.isAdminConfigured) {
@@ -12,16 +10,13 @@ export function getSupabaseAdmin(): SupabaseClient {
     );
   }
 
-  if (!cachedAdminClient) {
-    cachedAdminClient = createClient(env.url, env.serviceKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-      },
-    });
-  }
-
-  return cachedAdminClient;
+  // Instantiate per call (stateless fetch) so Cloudflare Workers isolates never reuse stale env/IO state.
+  return createClient(env.url, env.serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
 }
 
 // Backward-compatible proxy so existing imports (`supabaseAdmin.from(...)`) evaluate lazily at runtime

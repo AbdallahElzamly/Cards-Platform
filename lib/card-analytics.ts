@@ -162,9 +162,20 @@ export function computePerCardAnalytics(params: {
       deviceCounts[dev]++;
 
       const rawCity = (s.city || '').trim();
-      if (rawCity) {
-        const cleanCity = s.country ? `${rawCity} (${s.country})` : rawCity;
-        cityCounts.set(cleanCity, (cityCounts.get(cleanCity) || 0) + 1);
+      const rawRegion = (s.region || '').trim();
+      const rawCountry = (s.country || '').trim();
+      if (rawCity || rawRegion || rawCountry) {
+        const area = [rawCity, rawRegion && rawRegion !== rawCity ? rawRegion : '']
+          .filter(Boolean)
+          .join('، ');
+        const cleanCity = area
+          ? rawCountry
+            ? `${area} (${rawCountry})`
+            : area
+          : rawCountry;
+        if (cleanCity) {
+          cityCounts.set(cleanCity, (cityCounts.get(cleanCity) || 0) + 1);
+        }
       }
     } else if (ts >= win.prevStartMs && ts <= win.prevEndMs) {
       previousPeriodViews++;
@@ -254,7 +265,7 @@ export function computePerCardAnalytics(params: {
 
   const topCities: CityBreakdownPoint[] = Array.from(cityCounts.entries())
     .sort((a, b) => b[1] - a[1])
-    .slice(0, 5)
+    .slice(0, 8)
     .map(([city, count]) => ({
       city,
       count,

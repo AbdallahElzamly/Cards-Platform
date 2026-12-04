@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { isSuperAdminEmail } from '@/lib/admin-auth';
 import { consumeRateLimit } from '@/lib/rate-limit';
+import { checkAccountLevelFeaturePermission } from '@/lib/permissions-service';
 import { normalizeEgyptianPhone } from '@/lib/loyalty-crypto';
 import { computeLeadScore, sanitizeTagsList } from '@/lib/lead-scoring';
 import {
@@ -31,6 +32,18 @@ export async function extractBusinessCardOcrAction(payload: {
 
   if (!user) {
     return { success: false, error: 'يجب تسجيل الدخول أولاً.' };
+  }
+
+  const permGate = await checkAccountLevelFeaturePermission({
+    userId: user.id,
+    userEmail: user.email,
+    featureKey: 'ocr_card_scanner',
+  });
+  if (!permGate.allowed) {
+    return {
+      success: false,
+      error: permGate.reasonAr || 'ماسح الكروت الورقية (OCR) غير مفعّل في باقتك الحالية.',
+    };
   }
 
   const rate = await consumeRateLimit({

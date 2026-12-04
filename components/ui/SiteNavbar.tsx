@@ -14,7 +14,6 @@ interface SiteNavbarProps {
 const NAV_LINKS = [
   { href: '/individuals' as const, label: 'الأفراد' },
   { href: '/business' as const, label: 'الشركات' },
-  { href: '/restaurants' as const, label: 'ولاء المطاعم' },
   { href: '/google-reviews' as const, label: 'تقييمات جوجل' },
 ];
 

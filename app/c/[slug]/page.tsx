@@ -107,7 +107,6 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
     }
   }
 
-  let isAuthenticated = false;
   let isOwner = false;
   try {
     const env = getServerSupabaseEnv();
@@ -117,7 +116,6 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
         data: { user },
       } = await supabase.auth.getUser();
       if (user) {
-        isAuthenticated = true;
         isOwner = Boolean(
           (parentCard?.owner_id && parentCard.owner_id === user.id) ||
             isSuperAdminEmail(user.email)
@@ -132,15 +130,15 @@ export default async function BusinessCardPage({ params, searchParams }: PagePro
   const isSwPrecache = hdrs.get('x-kuwi-sw-precache') === '1';
   const source = normalizeTrafficSource(sp.src);
 
-  // Exclude SW precache, owner, all logged-in users, already-counted /q redirects, and just-activated visits
+  // Exclude SW precache, card owner/admin, already-counted /q redirects, and just-activated visits
   if (
     card.card_id &&
     !isSwPrecache &&
-    !isAuthenticated &&
+    !isOwner &&
     sp.counted !== '1' &&
     sp.activated !== '1'
   ) {
-    await recordCardScan(card.card_id, source);
+    await recordCardScan(card.card_id, source, parentCard?.owner_id);
   }
 
   const cardSocials = parseSocialLinks(card.social_links);

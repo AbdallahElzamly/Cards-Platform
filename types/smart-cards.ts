@@ -1,3 +1,23 @@
+import type {
+  BaselineComparisonMetrics,
+  PlaceRecentReview,
+} from '@/lib/google-places-reviews';
+import type {
+  ChallengeEligibilitySummary,
+  ChallengePlanTier,
+  ChallengeRefundStatus,
+} from '@/lib/challenge-21d';
+import type {
+  AccountRoleKind,
+  EffectivePermissionMap,
+  FeatureKey,
+  PermissionAssignmentRecord,
+  PermissionOverrideRecord,
+  PermissionScopeType,
+  PermissionTemplateRecord,
+  ProductScopeKey,
+} from '@/lib/feature-matrix';
+
 export type CardProduct = 'business' | 'review' | 'loyalty';
 
 export type CardStatus = 'unclaimed' | 'active' | 'suspended' | 'lost';
@@ -124,6 +144,12 @@ export interface Card {
   target_url: string | null;
   batch_name: string | null;
   is_free_profile?: boolean;
+  target_locked?: boolean;
+  google_place_id?: string | null;
+  google_place_name?: string | null;
+  target_change_count?: number;
+  deleted_at?: string | null;
+  deleted_by?: string | null;
   created_at: string;
 }
 
@@ -178,7 +204,7 @@ export interface CardLead {
   id: string;
   business_card_id: string;
   visitor_name: string;
-  visitor_phone: string;
+  visitor_phone: string | null;
   visitor_email?: string | null;
   visitor_note: string | null;
   source?: string;
@@ -186,6 +212,8 @@ export interface CardLead {
   crm_notes?: string | null;
   lead_score?: number;
   stage?: LeadStage;
+  consent_given?: boolean;
+  consent_text?: string | null;
   created_at: string;
 }
 
@@ -342,6 +370,7 @@ export interface Scan {
   scanned_at: string;
   device_type: string | null;
   city: string | null;
+  region?: string | null;
   country: string | null;
   source?: string | null;
 }
@@ -383,6 +412,7 @@ export interface AnalyticsScanRecord {
   source?: string | null;
   device_type?: string | null;
   city?: string | null;
+  region?: string | null;
   country?: string | null;
 }
 
@@ -448,12 +478,200 @@ export interface Company {
   created_at: string;
 }
 
+export type CardFaultReason =
+  | 'nfc_dead'
+  | 'qr_damaged'
+  | 'physical_broken'
+  | 'wrong_print'
+  | 'other';
+
+export type CardFaultStatus =
+  | 'open'
+  | 'reviewing'
+  | 'replaced'
+  | 'resolved'
+  | 'rejected';
+
+export interface CardTargetChange {
+  id: string;
+  card_id: string;
+  card_code?: string;
+  changed_by_user_id: string | null;
+  changed_by_email: string | null;
+  changed_by_role: 'merchant' | 'admin' | 'activation';
+  old_target_url: string | null;
+  new_target_url: string | null;
+  old_place_name: string | null;
+  new_place_name: string | null;
+  old_place_id?: string | null;
+  new_place_id?: string | null;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface CardFaultReport {
+  id: string;
+  card_id: string;
+  card_code?: string;
+  reported_by_user_id: string | null;
+  reported_by_email: string | null;
+  reason: CardFaultReason;
+  note: string | null;
+  status: CardFaultStatus;
+  admin_note: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+export interface CardReviewBaseline {
+  id: string;
+  card_id: string;
+  place_id: string | null;
+  place_name: string | null;
+  baseline_rating: number | null;
+  baseline_review_count: number;
+  source_provider: 'google_places_api' | 'manual_initial' | 'unavailable';
+  captured_by?: string | null;
+  captured_at: string;
+}
+
+export interface CardPlaceReviewsCache {
+  card_id: string;
+  place_id: string;
+  place_name: string | null;
+  rating: number | null;
+  review_count: number;
+  recent_reviews: PlaceRecentReview[];
+  source_provider: 'google_places_api' | 'cache_fallback';
+  fetched_at: string;
+  expires_at: string;
+}
+
+export interface CardReviewsBundle {
+  placeId: string | null;
+  placeName: string | null;
+  baseline: CardReviewBaseline | null;
+  current: {
+    rating: number | null;
+    reviewCount: number;
+    recentReviews: PlaceRecentReview[];
+    fetchedAt: string | null;
+    expiresAt: string | null;
+    fromCache: boolean;
+  } | null;
+  comparison: BaselineComparisonMetrics | null;
+  apiConfigured: boolean;
+  migrationPending?: boolean;
+  noticeAr?: string | null;
+}
+
+export interface ChallengeEnrollment {
+  id: string;
+  card_id: string;
+  owner_id: string;
+  plan_tier: ChallengePlanTier;
+  enrolled_at: string;
+  guarantee_end_at: string;
+  refund_status: ChallengeRefundStatus;
+  refund_payout_method: 'cash' | 'credit' | null;
+  admin_notes: string | null;
+  updated_at: string;
+}
+
+export interface CourseLessonProgress {
+  id: string;
+  card_id: string;
+  owner_id: string;
+  lesson_day: number;
+  watched_at: string;
+}
+
+export interface ChallengeDailyLog {
+  id: string;
+  card_id: string;
+  owner_id: string;
+  log_date: string;
+  applied: boolean;
+  note: string | null;
+  created_at: string;
+}
+
+export interface ChallengeWeeklyPhotoLog {
+  id: string;
+  card_id: string;
+  owner_id: string;
+  week_key: string;
+  profile_updated: boolean;
+  photos_count: number;
+  note: string | null;
+  logged_at: string;
+}
+
+export interface ChallengeReturnVideo {
+  id: string;
+  card_id: string;
+  owner_id: string;
+  video_url: string;
+  confirmed_card_return: boolean;
+  confirmed_before_after: boolean;
+  confirmed_reviews_gained: boolean;
+  marketing_consent: boolean;
+  verification_status: 'pending' | 'approved' | 'rejected';
+  admin_note: string | null;
+  submitted_at: string;
+  verified_at: string | null;
+}
+
+export interface CardChallengeBundle {
+  enrollment: ChallengeEnrollment | null;
+  lessonsWatched: CourseLessonProgress[];
+  dailyLogs: ChallengeDailyLog[];
+  weeklyPhotoLogs: ChallengeWeeklyPhotoLog[];
+  returnVideo: ChallengeReturnVideo | null;
+  eligibility: ChallengeEligibilitySummary;
+  migrationPending?: boolean;
+}
+
+export interface AdminPermissionMatrixAccount {
+  userId: string;
+  email: string;
+  cardsCount: number;
+  role: AccountRoleKind;
+  templateCode: string | null;
+  parentCompanyId: string | null;
+}
+
+export interface AdminPermissionMatrixCardOption {
+  id: string;
+  code: string;
+  product: CardProduct;
+  batchName: string | null;
+  ownerId: string | null;
+  ownerEmail: string | null;
+  displayName: string;
+}
+
+export interface AdminPermissionMatrixBundle {
+  migrationPending: boolean;
+  templates: PermissionTemplateRecord[];
+  assignments: PermissionAssignmentRecord[];
+  overrides: PermissionOverrideRecord[];
+  accounts: AdminPermissionMatrixAccount[];
+  companies: Array<{ id: string; name: string; slug: string; batch_name: string }>;
+  cards: AdminPermissionMatrixCardOption[];
+}
+
 export interface CardWithDetails extends Card {
   business_card?: BusinessCard | null;
   scan_count?: number;
   leads?: CardLead[];
   analytics?: CardAnalyticsData;
   rawAnalytics?: RawCardAnalyticsBundle;
+  target_changes?: CardTargetChange[];
+  fault_reports?: CardFaultReport[];
+  reviewsBundle?: CardReviewsBundle | null;
+  challengeBundle?: CardChallengeBundle | null;
+  effectivePermissions?: EffectivePermissionMap | null;
 }
 
 export function parseSocialLinks(raw: unknown): CardSocialLinks {
