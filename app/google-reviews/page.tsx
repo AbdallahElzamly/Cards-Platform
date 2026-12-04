@@ -2,11 +2,11 @@ import type { Metadata } from 'next';
 import { getIsAuthenticated } from '@/lib/auth-status';
 import { getKuwiOrderHref } from '@/lib/brand-config';
 import SiteNavbar from '@/components/ui/SiteNavbar';
-import KuwiReviewCardMockup from '@/components/marketing/KuwiReviewCardMockup';
 import NfcTapGuide from '@/components/marketing/NfcTapGuide';
 import {
   ArrowUpLeftIcon,
   CheckIcon,
+  QrCodeIcon,
   ShieldIcon,
   SparklesIcon,
   StarIcon,
@@ -15,9 +15,17 @@ import {
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'كارت تقييمات جوجل الذكي من KUWI — منافسك بياخد زباينك بسبب تقييماته؟',
+  title: 'كارت تقييمات جوجل الذكي من KUWI — خلّي العميل يقيّمك في 3 ثواني',
   description:
-    'كارت KUWI الذكي لتقييمات خرائط جوجل بتقنية NFC و QR على نفس الكارت. يفتح نموذج التقييم الرسمي مباشرة في 3 ثواني بدون اختيار مسبق للنجوم أو فلترة، وبضمان 365 يوم.',
+    'عميلك خرج مبسوط من مكانك من غير ما يقيّمك؟ خلّي العميل يقيّمك في 3 ثواني بكارت KUWI الذكي (NFC + QR). بيفتح نموذج التقييم الرسمي مباشرة بدون فلترة وبضمان 365 يوم.',
+  openGraph: {
+    type: 'website',
+    locale: 'ar_EG',
+    siteName: 'KUWI',
+    title: 'كارت تقييمات جوجل الذكي من KUWI | خلّي العميل يقيّمك في 3 ثواني',
+    description:
+      'لمسة NFC أو مسحة QR عند الكاشير تفتح صفحة تقييم جوجل الرسمية في 3 ثواني — بدون اشتراك سنوي وبضمان 365 يوم.',
+  },
 };
 
 export default async function GoogleReviewsLandingPage() {
@@ -43,9 +51,9 @@ export default async function GoogleReviewsLandingPage() {
       desc: 'العميل اللي بيدوّر على جوجل ماب ما بيبصّش على جودة شغلك في الحقيقة، بيبص على آخر 5 تقييمات اتكتبوا الشهر ده. لو منافسك عنده تقييمات أحدث منك، الزبون بيروحله هو تلقائي.',
     },
     {
-      tag: 'آيفون • أندرويد • موبايلات قديمة',
+      tag: 'NFC للحديث • QR للباقي',
       title: 'مفيش زبون هيقف يدوّر على اسمك أو يحمّل تطبيق',
-      desc: 'كارت KUWI بيجمع تقنية NFC للآيفون والأندرويد مع رمز QR مطبوع على الضهر لأي موبايل قديم. لمسة واحدة عند الكاشير بتفتح نموذج التقييم الرسمي على جوجل ماب مباشرة بدون أي اختيار مسبق للنجوم أو فلترة.',
+      desc: 'كارت KUWI بيجمع تقنية NFC على iPhone XR+ وأجهزة أندرويد الداعمة، مع رمز QR مطبوع على الضهر لكاميرا الموبايلات التانية. لمسة واحدة عند الكاشير بتفتح نموذج التقييم الرسمي على جوجل ماب مباشرة بدون فلترة.',
     },
     {
       tag: 'التزام بسياسات جوجل',
@@ -128,7 +136,7 @@ export default async function GoogleReviewsLandingPage() {
     },
     {
       q: 'طيب لو عميل معاه موبايل قديم ومفيهوش NFC؟',
-      a: 'مفيش أي مشكلة — كل كارت من KUWI مطبوع على ضهره رمز QR احتياطي شغال بكاميرا أي موبايل قديم أو حديث، يعني ولا عميل واحد هيفوتك.',
+      a: 'ولا يهمك — على ضهر كل كارت رمز QR احتياطي بيفتح نموذج التقييم الرسمي بكاميرا الموبايل في ثانية من غير ما تحتاج تطبيقات أو بحث.',
     },
     {
       q: 'هل في اشتراك شهري أو سنوي بعد ما أشتري الكارت؟',
@@ -163,16 +171,19 @@ export default async function GoogleReviewsLandingPage() {
               </div>
 
               <h1
-                className="text-3xl sm:text-5xl font-black tracking-tight leading-tight text-white"
+                className="text-3xl sm:text-5xl font-black leading-[1.25] text-white"
                 style={{ textWrap: 'balance' }}
               >
-                منافسك اللي أقل منك في الشغل بياخد زباينك من جوجل ماب…{' '}
-                <span className="text-[#C8FF2E]">لمجرد إن تقييماته أكتر وأحدث!</span>
+                عميلك خرج مبسوط من مكانك من غير ما يقيّمك؟{' '}
+                <span className="text-[#C8FF2E]">وبس العملاء اللي مش راضيين بيعملوا تقييمات؟</span>
               </h1>
 
+              <div className="text-xl sm:text-2xl font-black text-white">
+                خلّي العميل يقيّمك في 3 ثواني!
+              </div>
+
               <p className="text-base text-[#C8C8D6] leading-relaxed">
-                الزبون المبسوط بيمشي من عندك وينسى يقيّمك، إنما الزبون المتضايق بيدخل يكتب شكوته في ساعتها! بكارت{' '}
-                <strong className="text-white">KUWI الذكي</strong>، الكاشير بيقرّب الكارت من موبايل العميل عند الدفع — في 3 ثواني بالظبط بيفتحله نموذج التقييم الرسمي على جوجل ماب مباشرة بدون اختيار مسبق للنجوم أو فلترة.
+                بكارت <strong className="text-white">KUWI الذكي</strong> (NFC على iPhone XR+ وأندرويد الداعم + QR على الضهر لكاميرا الموبايلات التانية)، لمسة واحدة عند الكاشير تفتح صفحة التقييم الرسمية على جوجل ماب مباشرة — بدون تطبيقات ولا فلترة.
               </p>
 
               {/* ONE Dominant Hero CTA */}
@@ -181,7 +192,7 @@ export default async function GoogleReviewsLandingPage() {
                   href="#pricing"
                   className="min-h-[54px] px-8 py-3.5 kuwi-cta-lime text-base rounded-2xl inline-flex items-center justify-center gap-2"
                 >
-                  <span>شوف الباقات والهدايا</span>
+                  <span>اختار باقتك وابدأ</span>
                   <ArrowUpLeftIcon size={18} />
                 </a>
               </div>
@@ -189,7 +200,7 @@ export default async function GoogleReviewsLandingPage() {
               <div className="flex flex-wrap items-center gap-4 text-xs text-[#C8C8D6] pt-1">
                 <span className="inline-flex items-center gap-1.5">
                   <CheckIcon size={14} className="text-[#C8FF2E]" />
-                  يشتغل على آيفون وأندرويد فوراً
+                  NFC للحديث + QR لكاميرا الموبايلات التانية
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CheckIcon size={14} className="text-[#C8FF2E]" />
@@ -203,13 +214,61 @@ export default async function GoogleReviewsLandingPage() {
             </div>
 
             <div className="lg:col-span-6">
-              <div className="kuwi-glass rounded-3xl p-5 sm:p-8 flex flex-col gap-5">
-                <KuwiReviewCardMockup />
-                <div className="rounded-2xl bg-[#0B0B0F]/75 border border-white/10 px-4 py-3 text-right">
-                  <div className="text-xs font-bold text-[#C8FF2E]">كارت KUWI الذكي (NFC + QR على الضهر)</div>
-                  <div className="text-xs text-[#C8C8D6] mt-0.5 leading-relaxed">
-                    بيفتح نموذج التقييم الرسمي مباشرة في 3 ثواني بدون اختيار مسبق للنجوم أو فلترة.
+              <div className="rounded-3xl overflow-hidden border border-[#7C3AED]/45 bg-[#7C3AED]/15 p-4 sm:p-5 flex flex-col gap-4">
+                <div
+                  className="relative w-full aspect-[1.586/1] rounded-[24px] p-5 sm:p-6 border border-white/15 flex flex-col justify-between text-right shadow-[0_24px_50px_-18px_rgba(124,58,237,0.5)]"
+                  style={{
+                    background:
+                      'radial-gradient(110% 100% at 15% 0%, rgba(124,58,237,0.38) 0%, rgba(19,19,26,0.98) 55%, #0B0B0F 100%)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-9 h-9 rounded-xl bg-[#C8FF2E] text-[#0B0B0F] font-black text-base flex items-center justify-center">
+                        K
+                      </span>
+                      <div>
+                        <span className="text-sm font-black tracking-tight text-white block leading-none">
+                          KUWI
+                        </span>
+                        <span className="text-[10px] font-bold text-[#C8FF2E] tracking-wider">
+                          REVIEW CARD • NFC + QR
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-[#C8FF2E]" aria-label="تقنية NFC">
+                      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+                        <path d="M6.5 8.5a6 6 0 0 1 0 7" />
+                        <path d="M10 6a9.5 9.5 0 0 1 0 12" />
+                        <path d="M13.5 3.5a13 13 0 0 1 0 17" />
+                      </svg>
+                    </div>
                   </div>
+
+                  <div className="flex items-end justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs font-bold text-[#C8FF2E] mb-1">
+                        للكافيهات • المطاعم • العيادات • الصالونات
+                      </div>
+                      <div className="text-base sm:text-xl font-black text-white leading-snug">
+                        قرّب موبايلك أو امسح الكود — وشارك رأيك على جوجل
+                      </div>
+                    </div>
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white p-2 text-[#0B0B0F] flex items-center justify-center shrink-0">
+                      <QrCodeIcon size={52} strokeWidth={1.6} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-[#0B0B0F]/90 border border-white/15 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="text-right">
+                    <div className="text-xs font-bold text-[#C8FF2E]">كارت KUWI الذكي (NFC + QR على الضهر)</div>
+                    <div className="text-[11px] sm:text-xs text-[#C8C8D6] mt-0.5 leading-relaxed">
+                      بيفتح نموذج التقييم الرسمي على جوجل مباشرة في 3 ثواني بدون اختيار مسبق للنجوم أو فلترة.
+                    </div>
+                  </div>
+                  <QrCodeIcon size={20} className="text-[#C8FF2E] shrink-0" />
                 </div>
               </div>
             </div>
@@ -246,6 +305,49 @@ export default async function GoogleReviewsLandingPage() {
         </section>
 
         <NfcTapGuide heading="الزبون يقرّب الكارت فين بالظبط؟" />
+
+        {/* Why KUWI story + Approved Dose proof + 3 core objections */}
+        <section className="py-14 px-4 sm:px-6 border-t border-white/10">
+          <div className="max-w-5xl mx-auto flex flex-col gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="kuwi-glass rounded-3xl p-6 flex flex-col gap-2.5">
+                <span className="text-[11px] font-bold text-[#C8FF2E]">ليه عملنا KUWI؟</span>
+                <h2 className="text-lg font-black text-white">عشان تعبك على الأرض يبان على جوجل ماب</h2>
+                <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">
+                  شفنا أماكن أكلها وخدمتها ممتازة، بس صفحتها على جوجل ساكتة لإن الزبون المبسوط بيكسل يفتح الخريطة ويكتب الاسم. صممنا كارت KUWI (NFC + QR) يختصر المشوار في لمسة واحدة وقت الحساب بدون اشتراك سنوي.
+                </p>
+              </div>
+              <div className="kuwi-glass border-[#7C3AED]/45 rounded-3xl p-6 flex flex-col gap-2.5">
+                <span className="text-[11px] font-bold text-[#C8FF2E]">قصة نجاح حقيقية • مطعم Dose — الزقازيق</span>
+                <h2 className="text-lg font-black text-white">من 3 تقييمات لأكتر من 24 تقييم على جوجل في حوالي شهر</h2>
+                <p className="text-xs sm:text-sm text-[#C8C8D6] leading-relaxed">
+                  مطعم Dose في الزقازيق حط كروت KUWI (NFC + QR) عند الكاشير والطاولات وطلب من الزباين رأيهم الصادق وقت الدفع — فزادت تقييماته من 3 تقييمات لـ +24 تقييم في شهر واحد تقريباً بدون إعلانات زيادة.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="kuwi-glass rounded-2xl p-5">
+                <div className="text-xs font-black text-[#C8FF2E] mb-1.5">السعر vs القيمة</div>
+                <p className="text-xs text-[#C8C8D6] leading-relaxed">
+                  الكارت بـ 300 ج.م دفعة واحدة للأبد من غير أي اشتراك شهري أو رسوم تجديد سنوية.
+                </p>
+              </div>
+              <div className="kuwi-glass rounded-2xl p-5">
+                <div className="text-xs font-black text-[#C8FF2E] mb-1.5">الموبايلات المدعومة</div>
+                <p className="text-xs text-[#C8C8D6] leading-relaxed">
+                  الـ NFC شغال على iPhone XR فأحدث وأندرويد الداعم للـ NFC، والـ QR على الضهر بيشتغل بكاميرا الموبايلات التانية.
+                </p>
+              </div>
+              <div className="kuwi-glass rounded-2xl p-5">
+                <div className="text-xs font-black text-[#C8FF2E] mb-1.5">مسموح من جوجل 100%</div>
+                <p className="text-xs text-[#C8C8D6] leading-relaxed">
+                  تسهيل فتح صفحة التقييم الرسمية مباشرة بدون فلترة أو اختيار مسبق للنجوم متوافق تماماً مع سياسة جوجل.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
 
         <section id="pricing" className="py-20 px-4 sm:px-6 border-t border-white/10">
           <div className="max-w-6xl mx-auto">
