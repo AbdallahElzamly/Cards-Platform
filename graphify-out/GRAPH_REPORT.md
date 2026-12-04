@@ -1,17 +1,17 @@
 # Graph Report - cards-platform  (2026-12-04)
 
 ## Corpus Check
-- 340 files · ~335,763 words
+- 337 files · ~335,223 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: (none) 2, .example 1, .ico 1)
 
 ## Summary
-- 3019 nodes · 6550 edges · 164 communities (158 shown, 6 thin omitted)
-- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 148 edges (avg confidence: 0.95)
+- 3006 nodes · 6520 edges · 158 communities (153 shown, 5 thin omitted)
+- Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 149 edges (avg confidence: 0.95)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `6df1d585`
+- Built from commit: `e725ac69`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -20,17 +20,17 @@
 - ArrowUpLeftIcon
 - crm-api.ts
 - ref_node_path
-- actions/meeting-notes.ts
-- CloseIcon
+- CustomerLoyaltyCard.tsx
+- LeadsCrmPanel.tsx
 - package.json
 - Hardening Controls
 - CheckIcon
 - loyalty-merchant.ts
 - login/page.tsx
 - actions/lead-followup.ts
-- rate-limit.ts
+- google-maps-resolver.ts
 - PART B — Visual system
-- admin-analytics.ts
+- ReportBrokenCardModal.tsx
 - Icons.tsx
 - admin-analytics.ts
 - Worked example: Agent Teams for competing-hypothesis debugging
@@ -41,7 +41,7 @@
 - Context Engineering
 - admin.ts
 - app/page.tsx
-- supabase-admin.ts
+- c/[slug]/page.tsx
 - Performance Checklist
 - Git Workflow and Versioning
 - Optimization Patterns
@@ -58,14 +58,14 @@
 - Constraint-Driven Development
 - Deprecation and Migration
 - Documentation and ADRs
-- getServerSupabaseEnv
+- The Process
 - Incremental Implementation
 - 5. Screen-by-Screen UX Specification (`S01`–`S10`)
 - reviews.ts
 - Code Simplification
 - Debugging and Error Recovery
 - actions/loyalty.ts
-- UnifiedClientDashboard
+- UnifiedClientDashboard.tsx
 - Interview Me
 - Planning and Task Breakdown
 - compilerOptions
@@ -96,7 +96,7 @@
 - react
 - Implementation Plan: Setup Project-Local Coding Skills for Kilo Code
 - Refinement & Evaluation Criteria
-- qr/[slug]/route.ts
+- parseBusinessCardText
 - The Standing Checklist
 - Observability Checklist
 - The Standing Checklist
@@ -117,21 +117,21 @@
 - KUWI Design System (`DESIGN.md`)
 - KUWI Governance Rule: 5 Committees × 11 World-Class Experts (55 Experts Total)
 - KUWI — دليل النشر على Cloudflare Workers (بدلاً من Vercel)
-- qr-contrast.ts
+- Plan: Task P24 — Merchant Loyalty Dashboard & Management Actions
 - KUWI Public REST API v1 & Zapier Integration Guide
 - Plan: Task P21 — Server Crypto, Phone Normalization & Signed Cookie Core
 - Plan: Server Actions for Loyalty MVP (`app/actions/loyalty.ts`)
 - Plan: Task P25 — End-to-End Verification, Route Integration, and Deployment Readiness
 - Finalized Plan: Task P27 — Loyalty MVP Production Readiness & Deployment Guide
 - Finalized Plan: Arabic RTL Merchant Login Page (`app/auth/login/page.tsx`)
-- org/[slug]/page.tsx
+- next
 - KUWI Unified Multi-Tenant NFC Platform — Master Architecture Plan (`P37`–`P40`)
 - MerchantLoyaltyDashboard.tsx
 - Plan: Server Actions for Loyalty MVP (`app/actions/loyalty.ts`)
 - Plan: Task P25 — End-to-End Verification, Route Integration, and Deployment Readiness
 - Finalized Plan: Task P27 — Loyalty MVP Production Readiness & Deployment Guide
 - Finalized Plan: Arabic RTL Merchant Login Page (`app/auth/login/page.tsx`)
-- consumeRateLimit
+- createSupabaseServerClient
 - Ponytail
 - 🚀 دليل النشر والتشغيل الكامل — نظام ولاء المطاعم (Cards Platform)
 - SMART_CARDS_SPEC.md — Unified NFC & Dynamic QR Platform Architecture
@@ -146,92 +146,86 @@
 - test-customer-ui.mjs
 - test-copy-upgrade.mjs
 - Plan: Task P26 — End-to-End Verification Script & Smoke Tests
-- [businessId]/page.tsx
+- Plan: Task P23 — Customer Loyalty UI at `/l/[slug]`
 - Plan: Avatar Supabase Storage Upload & Selective Field Privacy Toggles
 - README.md
 - AGENTS.md
 - idea-refine.sh
-- multi-reviews.ts
+- MultiPlatformReviewsPanel.tsx
 - test-admin-dashboard.mjs
-- dashboard/page.tsx
-- vcard-compact.ts
+- smart-cards.ts
+- Plan: Task P24 — Merchant Loyalty Dashboard & Management Actions
 - AdminBatchDashboard.tsx
 - verify-phase4-parity.ts
-- createSupabaseBrowserClient
 - KUWI Copy & Funnel Study (`feature/copy-upgrade`)
-- Customer Dashboard UI Fixes — Card Type Separation & Apple iOS Switches (`fix/customer-ui`)
 - generate-ads-xlsx.py
 - typescript
 - dashboard/page.tsx
-- Refined Plan: Unified NFC & Dynamic QR Platform Setup (Tasks P30 & P31)
+- BusinessCard
 - verify-phase1-parity.ts
 - KUWI v2 — Complete Database & Environment Setup Guide
 - Design Note: Google Business Profile (GBP) OAuth 2.0 Review Replies (Future Phase)
 - typescript
 - AdminBatchDashboard
 - 2. Miro-Style Click-by-Click Flowcharts (Every Page & Every Button)
-- CardWithDetails
 - actions/free-profile.ts
-- Refined Plan: Unified NFC & Dynamic QR Platform Setup (Tasks P30 & P31)
 - KuwiBrandedLoader
 - Plan: Git Diagnostic & Status Verification for Sync-Latest
 - blog-articles.ts
-- parseSocialLinks
 - Plan: Task P21 — Server Crypto, Phone Normalization & Signed Cookie Core
-- KuwiSwitch.tsx
 
 ## God Nodes (most connected - your core abstractions)
-1. `next` - 102 edges
+1. `next` - 100 edges
 2. `createSupabaseServerClient()` - 85 edges
-3. `react` - 73 edges
-4. `isSuperAdminEmail()` - 72 edges
+3. `isSuperAdminEmail()` - 72 edges
+4. `react` - 70 edges
 5. `CheckIcon()` - 69 edges
 6. `consumeRateLimit()` - 66 edges
 7. `parseSocialLinks()` - 58 edges
 8. `getServerSupabaseEnv()` - 58 edges
 9. `SmartBusinessCardInner()` - 51 edges
-10. `UnifiedClientDashboard()` - 50 edges
+10. `UnifiedClientDashboard()` - 48 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `Findings` --references--> `findAuthUserByEmail()`  [INFERRED]
+  .kilo/plans/1795623354526-unified-nfc-platform-p32-p33-plan.md → app/actions/admin.ts
+- `Committee Alpha — Data, SQL/RPC & Caching Architecture (11 Experts)` --references--> `getAdminDashboardData()`  [INFERRED]
+  docs/admin-fixes.md → app/actions/admin.ts
 - `2. Red-Team Attack (Committee Delta — 11 Experts)` --references--> `updateCardGoogleReviewAction()`  [INFERRED]
   docs/admin-fixes.md → app/actions/dashboard.ts
-- `Committee Delta (11-Expert Red-Team Critique)` --references--> `permanentlyDeleteCardsAction()`  [INFERRED]
-  docs/admin-fixes.md → app/actions/admin.ts
-- `Committee Epsilon (Final Judge Binding Verdict)` --references--> `restoreCardsAction()`  [INFERRED]
-  docs/admin-fixes.md → app/actions/admin.ts
-- `Committee Gamma — Architecture, Next.js 16 & Supabase Engineering (11 Experts)` --references--> `consumeRateLimit()`  [INFERRED]
-  docs/parity-log.md → lib/rate-limit.ts
+- `Task `P24` — Mobile-First Customer UI (`S02`, `S03`, `S04`, `S05`) (`~3 hrs`)` --references--> `PinBottomSheet()`  [INFERRED]
+  mvp_vibe_coding_execution_plan_p20_p27.md → components/loyalty/PinBottomSheet.tsx
 - `Committee Gamma — Architecture, Next.js 16 & Supabase Engineering (11 Experts)` --references--> `consumeRateLimit()`  [INFERRED]
   docs/parity-log.md → lib/rate-limit.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (164 total, 6 thin omitted)
+## Communities (158 total, 5 thin omitted)
 
 ### Community 0 - "dashboard.ts"
-Cohesion: 0.14
+Cohesion: 0.12
 Nodes (37): canUserManageCard(), claimCardByCodeInDashboardAction(), createPersonalStarterCardAction(), generateRandomSixCharCode(), getAuthenticatedUser(), getErrMsg(), normalizeSocialUrl(), OnboardingStepPayload (+29 more)
 
 ### Community 1 - "ArrowUpLeftIcon"
-Cohesion: 0.09
-Nodes (44): BusinessLandingPage(), dynamic, metadata, ContactPage(), dynamic, metadata, dynamic, GoogleReviewsLandingPage() (+36 more)
+Cohesion: 0.10
+Nodes (42): BlogIndexPage(), BusinessLandingPage(), dynamic, metadata, ContactPage(), dynamic, metadata, dynamic (+34 more)
 
 ### Community 2 - "crm-api.ts"
-Cohesion: 0.06
-Nodes (57): createApiKeyAction(), createWebhookAction(), deleteWebhookAction(), getAuthedUser(), listIntegrationsAction(), revokeApiKeyAction(), testWebhookAction(), updateLeadCrmAction() (+49 more)
+Cohesion: 0.08
+Nodes (48): createApiKeyAction(), createWebhookAction(), deleteWebhookAction(), getAuthedUser(), listIntegrationsAction(), revokeApiKeyAction(), testWebhookAction(), updateLeadCrmAction() (+40 more)
 
 ### Community 3 - "ref_node_path"
 Cohesion: 0.22
 Nodes (10): assert(), loadTsModule(), customRequire(), main(), nodeRequire, assert(), loadTsModule(), customRequire() (+2 more)
 
-### Community 4 - "actions/meeting-notes.ts"
-Cohesion: 0.08
-Nodes (34): createMeetingNoteAction(), deleteMeetingNoteAction(), listMeetingNotesAction(), MeetingNotesPanel(), handleDelete(), handleSummarize(), MeetingNotesPanelProps, 10. Phase 2 Verification Log (+26 more)
+### Community 4 - "CustomerLoyaltyCard.tsx"
+Cohesion: 0.13
+Nodes (25): ARABIC_INDIC, CustomerLoyaltyCard(), handleCompletePin(), handleNewCustomerStamp(), handleRecoverCard(), handleSwitchAccount(), rememberPhoneOnDevice(), getArabicOrdinalVisit() (+17 more)
 
-### Community 5 - "CloseIcon"
-Cohesion: 0.12
-Nodes (19): OptionalLeadSaveSheet(), handleSkipAndSave(), handleSubmitAndSave(), OptionalLeadSaveSheetProps, BusinessCardOcrScanner(), handleImagePick(), BusinessCardOcrScannerProps, BeforeInstallPromptEvent (+11 more)
+### Community 5 - "LeadsCrmPanel.tsx"
+Cohesion: 0.16
+Nodes (13): OptionalLeadSaveSheet(), handleSkipAndSave(), handleSubmitAndSave(), OptionalLeadSaveSheetProps, LeadsCrmPanel(), LeadsCrmPanelProps, STAGES, BeforeInstallPromptEvent (+5 more)
 
 ### Community 6 - "package.json"
 Cohesion: 0.06
@@ -242,40 +236,40 @@ Cohesion: 0.05
 Nodes (42): Broken Access Control, Broken Authentication, Cross-Site Scripting (XSS), Data Classification, Dependency Audit Triage, Destructive Operations on Derived Paths, File Upload Safety, Hardening Patterns (+34 more)
 
 ### Community 8 - "CheckIcon"
-Cohesion: 0.14
-Nodes (20): AdminLoyaltyPanel(), OrderCardModal(), CompanyPortalClient(), EmailSignatureGenerator(), EmailSignatureGeneratorProps, IndividualOnboardingWizard(), ProfileSwitcherBar(), FreeProfileSignupClient() (+12 more)
+Cohesion: 0.18
+Nodes (15): AdminLoyaltyPanel(), OrderCardModal(), CompanyPortalClient(), ProfileSwitcherBar(), ReportBrokenCardModal(), FreeProfileSignupClient(), FreeProfileSignupClientProps, QuickOnboardingClient() (+7 more)
 
 ### Community 9 - "loyalty-merchant.ts"
-Cohesion: 0.10
-Nodes (28): buildDateKeys(), computeWowPercent(), DashboardFailureReason, getAuthenticatedMerchantUser(), getMerchantLoyaltyDashboard(), LoyaltyProgramNavOption, MerchantDashboardResult, RecentActivityItem (+20 more)
+Cohesion: 0.14
+Nodes (19): buildDateKeys(), computeWowPercent(), DashboardFailureReason, getMerchantLoyaltyDashboard(), LoyaltyProgramNavOption, MerchantDashboardData, MerchantDashboardResult, RecentActivityItem (+11 more)
 
 ### Community 10 - "login/page.tsx"
 Cohesion: 0.21
 Nodes (10): ALLOWED_OTP_TYPES, GET(), dynamic, LoginPageProps, MerchantLoginPage(), BLOCKED_HOST_PATTERNS, SafeExternalUrlResult, sanitizeSafeRelativePath() (+2 more)
 
 ### Community 11 - "actions/lead-followup.ts"
-Cohesion: 0.18
-Nodes (23): getAuthorizedCard(), getLeadFollowupConfigAction(), saveLeadFollowupTemplateAction(), sendLeadFollowupAction(), LeadFollowupPanel(), handleSaveTemplate(), handleSendFollowup(), 8. Phase 2 Governance — 5 Committees × 11 Experts (Custom Designs/QR, Reviews Monitor & Drafts, Wallet Structure, Follow-Up Automation, Email Signature) (+15 more)
+Cohesion: 0.06
+Nodes (48): getAuthorizedCard(), getLeadFollowupConfigAction(), saveLeadFollowupTemplateAction(), sendLeadFollowupAction(), deleteMeetingNoteAction(), LeadFollowupPanel(), handleSaveTemplate(), handleSendFollowup() (+40 more)
 
-### Community 12 - "rate-limit.ts"
-Cohesion: 0.50
-Nodes (4): hashIpAddress(), getClientIpHash(), memoryBuckets, RateLimitOptions
+### Community 12 - "google-maps-resolver.ts"
+Cohesion: 0.19
+Nodes (16): ALLOWED_GOOGLE_HOSTS, buildWriteReviewUrl(), extractCoordsFromUrl(), extractGPageReviewUrl(), extractPlaceIdFromUrl(), extractPlaceNameFromUrl(), GoogleMapsResolveError, GoogleMapsResolveResult (+8 more)
 
 ### Community 13 - "PART B — Visual system"
 Cohesion: 0.06
 Nodes (35): A1. Intake, A2. Page structure, A3. Layout selection, A4. Conversion rules, A5. Copywriting, A6. Build order, A7. SEO and AEO, A8. Pitfalls (+27 more)
 
-### Community 14 - "admin-analytics.ts"
-Cohesion: 0.09
-Nodes (35): getAdminDashboardData(), 1. Builder Proposals (Committees Alpha, Beta, Gamma — 11 Experts Each), 1. Problems Identified (From Founder Phone Screenshot & Code Audit), 2. 5-Committee × 11-Expert Deliberation Log, 2. Red-Team Attack (Committee Delta — 11 Experts), 3. Final Decision (Committee Epsilon — 11 Experts), 3. Risks & Operational Prerequisites, Committee Alpha — Data, SQL/RPC & Caching Architecture (11 Experts) (+27 more)
+### Community 14 - "ReportBrokenCardModal.tsx"
+Cohesion: 0.19
+Nodes (11): AdminFaultReportsPanel(), handleStatusUpdate(), AdminFaultReportsPanelProps, REASON_LABELS, STATUS_BADGE, FAULT_REASONS, ReportBrokenCardModalProps, STATUS_LABELS (+3 more)
 
 ### Community 15 - "Icons.tsx"
-Cohesion: 0.08
-Nodes (53): CARD_THEME_PRESETS, LiveCardMiniPreview(), LiveCardMiniPreviewProps, BeforeInstallPromptEvent, getQuickPrivacyIcon(), getWhatsAppUrl(), QUICK_PRIVACY_TOGGLES, SmartBusinessCardInner() (+45 more)
+Cohesion: 0.11
+Nodes (44): LiveCardMiniPreview(), LiveCardMiniPreviewProps, BeforeInstallPromptEvent, getQuickPrivacyIcon(), getWhatsAppUrl(), QUICK_PRIVACY_TOGGLES, SmartBusinessCardInner(), copyValue() (+36 more)
 
 ### Community 16 - "admin-analytics.ts"
-Cohesion: 0.15
-Nodes (28): AdminCommandCenterOverview(), AdminCommandCenterOverviewProps, describeActivityEvent(), getDeltaPillStyle(), getSparkColor(), RANGE_OPTIONS, KuwiDonutChart(), KuwiDonutChartProps (+20 more)
+Cohesion: 0.06
+Nodes (66): AdminCommandCenterOverview(), AdminCommandCenterOverviewProps, describeActivityEvent(), getDeltaPillStyle(), getSparkColor(), RANGE_OPTIONS, KuwiDonutChart(), KuwiDonutChartProps (+58 more)
 
 ### Community 17 - "Worked example: Agent Teams for competing-hypothesis debugging"
 Cohesion: 0.06
@@ -286,8 +280,8 @@ Cohesion: 0.06
 Nodes (31): 1. Direct invocation (no orchestration), 2. Single-persona slash command, 3. Parallel fan-out with merge, 4. Sequential pipeline as user-driven slash commands, 5. Research isolation (context preservation), A. Router persona ("meta-orchestrator"), Anti-pattern in this scenario, Anti-patterns (+23 more)
 
 ### Community 19 - "feature-matrix.ts"
-Cohesion: 0.09
-Nodes (38): adminAssignPermissionTemplateAction(), adminSetFeatureOverrideAction(), adminUpsertPermissionTemplateAction(), getAdminPermissionMatrixDataAction(), requireSuperAdminUser(), AdminPermissionMatrixPanel(), handleAssignTemplate(), handleSaveTemplate() (+30 more)
+Cohesion: 0.08
+Nodes (41): adminAssignPermissionTemplateAction(), adminSetFeatureOverrideAction(), adminUpsertPermissionTemplateAction(), getAdminPermissionMatrixDataAction(), requireSuperAdminUser(), AdminPermissionMatrixPanel(), handleAssignTemplate(), handleSaveTemplate() (+33 more)
 
 ### Community 20 - "Code Review and Quality"
 Cohesion: 0.07
@@ -302,16 +296,16 @@ Cohesion: 0.07
 Nodes (28): Anti-Patterns, Common Rationalizations, Compress before dropping, Confusion Management, Context Budget Management, Context Engineering, Context Packing Strategies, Level 1: Rules Files (+20 more)
 
 ### Community 23 - "admin.ts"
-Cohesion: 0.11
-Nodes (49): addCardsToCompanyFleetAction(), AdminCardOrderRequestSummary, adminOverrideCardTargetAction(), adminRotateLoyaltyPinAction(), adminToggleCardLockAction(), adminTransferCardOwnerAction(), adminUpdateFaultReportStatusAction(), analyticsMemCache (+41 more)
+Cohesion: 0.08
+Nodes (59): addCardsToCompanyFleetAction(), AdminCardOrderRequestSummary, adminOverrideCardTargetAction(), adminToggleCardLockAction(), adminTransferCardOwnerAction(), adminUpdateFaultReportStatusAction(), analyticsMemCache, assignLoyaltyProgramOwnerAction() (+51 more)
 
 ### Community 24 - "app/page.tsx"
-Cohesion: 0.33
-Nodes (8): dynamic, Home(), metadata, TaglineReveal(), TaglineRevealProps, KuwiCardMockup(), QrCodeIcon(), RefreshIcon()
+Cohesion: 0.21
+Nodes (13): dynamic, Home(), metadata, MerchantLoginForm(), MerchantLoginFormProps, TaglineReveal(), TaglineRevealProps, KuwiCardMockup() (+5 more)
 
-### Community 25 - "supabase-admin.ts"
-Cohesion: 0.08
-Nodes (29): dynamic, PageProps, dynamic, GET(), ALLOWED_TYPES, POST(), runtime, BusinessCardPage() (+21 more)
+### Community 25 - "c/[slug]/page.tsx"
+Cohesion: 0.18
+Nodes (14): BusinessCardPage(), dynamic, PageProps, revalidate, dynamic, DynamicGatewayPage(), PageProps, sanitizeTableParam() (+6 more)
 
 ### Community 26 - "Performance Checklist"
 Cohesion: 0.07
@@ -338,8 +332,8 @@ Cohesion: 0.07
 Nodes (26): API, Backend Checklist, Cache checklist, Caching Strategies, Common Anti-Patterns, Connection pooling, Core Web Vitals Targets, CSS (+18 more)
 
 ### Community 32 - "smart-cards.ts"
-Cohesion: 0.11
-Nodes (31): MerchantAnalyticsData, GET(), GlossyBarChartProps, GlossyDonutChartProps, GlossyLineChart(), GlossyLineChartProps, WowBadge(), 6. Phase 1 Decision Matrix (D1.1–D1.7) (+23 more)
+Cohesion: 0.08
+Nodes (35): MerchantAnalyticsData, GET(), escapeVCardText(), GET(), GlossyBarChartProps, GlossyDonutChartProps, GlossyLineChartProps, 6. Phase 1 Decision Matrix (D1.1–D1.7) (+27 more)
 
 ### Community 33 - "Frontend UI Engineering"
 Cohesion: 0.08
@@ -366,8 +360,8 @@ Cohesion: 0.08
 Nodes (23): Automation Beyond CI, Basic CI Pipeline, Build Cop Role, CI/CD and Automation, CI Optimization, Common Rationalizations, Dependabot / Renovate, Deployment Strategies (+15 more)
 
 ### Community 39 - "Constraint-Driven Development"
-Cohesion: 0.08
-Nodes (22): Adapting it, Contract, Floor guard: reference implementation, Reference (Node, ~stack-agnostic patterns), Common Rationalizations, Constraint-Driven Development, Escalation Path, Loading Constraints (+14 more)
+Cohesion: 0.12
+Nodes (14): Adapting it, Contract, Floor guard: reference implementation, Reference (Node, ~stack-agnostic patterns), Common Rationalizations, Constraint-Driven Development, Escalation Path, Loading Constraints (+6 more)
 
 ### Community 40 - "Deprecation and Migration"
 Cohesion: 0.08
@@ -377,9 +371,9 @@ Nodes (23): Adapter Pattern, Code Is a Liability, Common Rationalizations, Compu
 Cohesion: 0.08
 Nodes (23): ADR Lifecycle, ADR Template, API Documentation, Architecture Decision Records (ADRs), Changelog Maintenance, Common Rationalizations, Document Known Gotchas, Documentation and ADRs (+15 more)
 
-### Community 42 - "getServerSupabaseEnv"
-Cohesion: 0.16
-Nodes (25): activateAccountForCardAction(), activateCardAction(), ActivationStepPayload, buildCleanSlug(), confirmGoogleReviewSetupAction(), isMissingTableOrColError(), normalizeUrl(), previewGoogleReviewSetupAction() (+17 more)
+### Community 42 - "The Process"
+Cohesion: 0.25
+Nodes (8): Step 1: Detect before you ask, Step 2: Four questions, each with a default, Step 3: Write CONSTRAINTS.md, Step 4: Install what each dimension needs, Step 5: Wire it to the lifecycle, Step 6: Guard the bar itself, Step 7: Ratchets, when you don't have a number, The Process
 
 ### Community 43 - "Incremental Implementation"
 Cohesion: 0.09
@@ -402,12 +396,12 @@ Cohesion: 0.09
 Nodes (21): Build Failure Triage, Common Rationalizations, Debugging and Error Recovery, Error-Specific Patterns, Instrumentation Guidelines, Overview, Red Flags, Runtime Error Triage (+13 more)
 
 ### Community 48 - "actions/loyalty.ts"
-Cohesion: 0.28
-Nodes (18): Verification & QA, File Plan, Overview, Verification & QA, File Plan, Overview, convertToWesternNumerals(), generateVoucherCode() (+10 more)
+Cohesion: 0.17
+Nodes (28): adminRotateLoyaltyPinAction(), createLoyaltyProgramAction(), sanitizeKebabSlug(), rotateDailyPinAction(), handleCreateProgram(), handleRotatePin(), handleRotatePin(), Verification & QA (+20 more)
 
-### Community 49 - "UnifiedClientDashboard"
-Cohesion: 0.20
-Nodes (12): dynamic, TogglesPreviewPage(), MOCK_BUSINESS_CARD, MOCK_CARD, PreviewClient(), SmartBusinessCardClient(), AchievementsStrip(), UnifiedClientDashboard() (+4 more)
+### Community 49 - "UnifiedClientDashboard.tsx"
+Cohesion: 0.10
+Nodes (30): merchantSignOutAction(), listMeetingNotesAction(), CARD_THEME_PRESETS, AchievementsStrip(), BusinessCardOcrScanner(), handleImagePick(), BusinessCardOcrScannerProps, IndividualOnboardingWizard() (+22 more)
 
 ### Community 50 - "Interview Me"
 Cohesion: 0.11
@@ -422,8 +416,8 @@ Cohesion: 0.11
 Nodes (18): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+10 more)
 
 ### Community 53 - "isSuperAdminEmail"
-Cohesion: 0.12
-Nodes (27): Architecture, Flowchart & Graphify Sync Rule, extractBusinessCardOcrAction(), adminSetBaselineManualAction(), CoursePageProps, DashboardCoursePage(), dynamic, UnifiedDashboardPage(), handleParseText() (+19 more)
+Cohesion: 0.14
+Nodes (23): Architecture, Flowchart & Graphify Sync Rule, ALLOWED_TYPES, POST(), runtime, CoursePageProps, DashboardCoursePage(), dynamic, UnifiedDashboardPage() (+15 more)
 
 ### Community 54 - "Security Checklist"
 Cohesion: 0.11
@@ -450,8 +444,8 @@ Cohesion: 0.11
 Nodes (17): AI / LLM Security, Authentication, Authorization, CORS Configuration, Data Protection, Dependency Security, Destructive Path Operations, Error Handling (+9 more)
 
 ### Community 60 - "getSupabaseAdmin"
-Cohesion: 0.16
-Nodes (29): applyStampOrReturnState(), calculateCooldown(), checkRateLimitAndVerifyPin(), getHashedClientIp(), getMemberCardState(), getOrCreateDeviceKey(), lookupOrRegisterAndStamp(), recoverMemberCardByPhoneAction() (+21 more)
+Cohesion: 0.32
+Nodes (19): applyStampOrReturnState(), calculateCooldown(), checkRateLimitAndVerifyPin(), getHashedClientIp(), getMemberCardState(), getOrCreateDeviceKey(), lookupOrRegisterAndStamp(), recoverMemberCardByPhoneAction() (+11 more)
 
 ### Community 61 - "Accessibility Checklist"
 Cohesion: 0.12
@@ -474,12 +468,12 @@ Cohesion: 0.12
 Nodes (16): Common Rationalizations, Follow-up changes get a delta spec, Keeping the Spec Alive, Overview, Phase 0: Scope Check, Phase 1: Specify, Phase 2: Plan, Phase 3: Tasks (+8 more)
 
 ### Community 66 - "ai-articles.ts"
-Cohesion: 0.22
-Nodes (16): generateShopArticleDraftAction(), getAuthorizedCard(), listOwnerArticlesAction(), publishOwnerArticleAction(), unpublishOrDeleteArticleAction(), AiArticleStudioPanel(), handleDelete(), handleGenerate() (+8 more)
+Cohesion: 0.23
+Nodes (15): generateShopArticleDraftAction(), getAuthorizedCard(), listOwnerArticlesAction(), publishOwnerArticleAction(), unpublishOrDeleteArticleAction(), AiArticleStudioPanel(), handleDelete(), handleGenerate() (+7 more)
 
 ### Community 67 - "blog/[slug]/page.tsx"
-Cohesion: 0.06
-Nodes (29): BlogIndexPage(), dynamic, metadata, BlogArticlePage(), BlogPostPageProps, dynamic, generateMetadata(), resolveArticle() (+21 more)
+Cohesion: 0.08
+Nodes (27): dynamic, metadata, BlogArticlePage(), BlogPostPageProps, dynamic, generateMetadata(), resolveArticle(), HelpCenterPage() (+19 more)
 
 ### Community 68 - "Accessibility Engineering"
 Cohesion: 0.13
@@ -510,16 +504,16 @@ Cohesion: 0.14
 Nodes (13): API / Integration Testing, Common Assertions, E2E Testing (Playwright), Mock at Boundaries Only, Mock Functions, Mock Modules, Mocking Patterns, React/Component Testing (+5 more)
 
 ### Community 75 - "l/[slug]/page.tsx"
-Cohesion: 0.13
-Nodes (21): LoyaltyActionResult, MerchantDashboardData, switchAccountAction(), ARABIC_INDIC, handleSwitchAccount(), CustomerLoyaltyCardProps, GoldenVoucherCardProps, MerchantLoyaltyDashboardProps (+13 more)
+Cohesion: 0.15
+Nodes (15): LoyaltyActionResult, dynamic, LoyaltyContent(), LoyaltyCustomerPage(), PageProps, ServiceUnavailableFallback(), CustomerLoyaltyCardProps, LoyaltyMember (+7 more)
 
 ### Community 76 - "Source-Driven Development"
 Cohesion: 0.15
 Nodes (12): Common Rationalizations, Overview, Red Flags, Retrieval Safety: Treat Fetched Content as Data, Source-Driven Development, Step 1: Detect Stack and Versions, Step 2: Fetch Official Documentation, Step 3: Implement Following Documented Patterns (+4 more)
 
 ### Community 77 - "react"
-Cohesion: 0.10
-Nodes (16): merchantSignOutAction(), CardPwaRegistrar(), CardPwaRegistrarProps, collectCurrentPageStaticAssets(), StepByStepCardWizard(), getStepPatch(), handleAuthSubmit(), handleGoogleAuth() (+8 more)
+Cohesion: 0.15
+Nodes (12): ActivateCardClient(), CardPwaRegistrar(), CardPwaRegistrarProps, collectCurrentPageStaticAssets(), StepByStepCardWizard(), getStepPatch(), handleTouchEnd(), persistAndAdvance() (+4 more)
 
 ### Community 78 - "Implementation Plan: Setup Project-Local Coding Skills for Kilo Code"
 Cohesion: 0.17
@@ -529,9 +523,9 @@ Nodes (11): 1. Scope & Source Verification, 2. Directory Structure Design, 3. St
 Cohesion: 0.17
 Nodes (11): 1. User Value, 2. Feasibility, 3. Differentiation, Assumption Audit, Core Evaluation Dimensions, Decision Framework, Might Be True (Nice to Have), Must Be True (Dealbreakers) (+3 more)
 
-### Community 80 - "qr/[slug]/route.ts"
-Cohesion: 0.29
-Nodes (13): GET(), ProfileQrCard(), handleDownloadPng(), handleDownloadSvg(), 9. Phase 2 Decision Matrix (D2.1–D2.7), buildEmailSignatureHtml(), EmailSignatureInput, escapeHtml() (+5 more)
+### Community 80 - "parseBusinessCardText"
+Cohesion: 0.48
+Nodes (6): handleParseText(), extractEmailFromText(), extractPhoneFromText(), normalizeArabicDigits(), parseBusinessCardText(), ParsedBusinessCardContact
 
 ### Community 81 - "The Standing Checklist"
 Cohesion: 0.18
@@ -566,24 +560,24 @@ Cohesion: 0.18
 Nodes (10): Appendix — V2 Backlog (DO NOT BUILD DURING MVP), MVP_TASKS.md — Step-by-Step Antigravity Execution Plan (`P20`–`P27`), Pre-Flight Checklist (Do Once Before `P20`), Standard Prompt Wrapper for Antigravity, Task `P20` — Database Schema & RLS Migration (`~1.5 hrs`), Task `P22` — Dynamic QR/NFC Gateway Hook & Route Skeleton (`~1.5 hrs`), Task `P24` — Mobile-First Customer UI (`S02`, `S03`, `S04`, `S05`) (`~3 hrs`), Task `P25` — Golden 6th-Visit Voucher (`S07`) & Cashier Redemption Flow (`~2 hrs`) (+2 more)
 
 ### Community 89 - "actions/teams.ts"
-Cohesion: 0.18
-Nodes (21): getCallerCompanyRole(), getTeamWorkspaceAction(), removeTeamMemberAction(), saveAndApplyTeamTemplateAction(), upsertTeamMemberAction(), TeamWorkspacePanel(), handleAddMember(), handleRemoveMember() (+13 more)
+Cohesion: 0.08
+Nodes (51): getCallerCompanyRole(), getTeamWorkspaceAction(), removeTeamMemberAction(), saveAndApplyTeamTemplateAction(), upsertTeamMemberAction(), GET(), ProfileQrCard(), handleDownloadPng() (+43 more)
 
 ### Community 90 - "Ideation Frameworks Reference"
 Cohesion: 0.22
 Nodes (8): Analogous Inspiration, Constraint-Based Ideation, First Principles Thinking, How Might We (HMW), Ideation Frameworks Reference, Jobs to Be Done (JTBD), Pre-mortem, SCAMPER
 
 ### Community 91 - "AdminCardsInventorySection.tsx"
-Cohesion: 0.06
-Nodes (52): AdminCardSummary, handleRangeChange(), switchTab(), AdminCardsInventoryHandle, AdminCardsInventorySection(), applyQuery(), fetchServerPage(), handleRestore() (+44 more)
+Cohesion: 0.07
+Nodes (44): AdminCardSummary, handleRangeChange(), switchTab(), AdminCardsInventorySection(), applyQuery(), fetchServerPage(), handleRestore(), handleSortHeader() (+36 more)
 
 ### Community 92 - "test-kuwi-v2-phase-a.ts"
-Cohesion: 0.11
-Nodes (34): adminResetCardAction(), formatActivationCodeHint(), generateSecretActivationCode(), hashActivationCode(), normalizeActivationCode(), resolvePepper(), verifyActivationCodeHash(), ALLOWED_GOOGLE_HOSTS (+26 more)
+Cohesion: 0.13
+Nodes (30): adminResetCardAction(), activateAccountForCardAction(), activateCardAction(), ActivationStepPayload, buildCleanSlug(), confirmGoogleReviewSetupAction(), isMissingTableOrColError(), normalizeUrl() (+22 more)
 
 ### Community 93 - "card-reviews-service.ts"
-Cohesion: 0.19
-Nodes (22): GoogleReviewsOverviewPanelProps, assembleCardReviewsBundle(), captureInitialReviewBaselineIfMissing(), getDailyQuotaLimit(), getOrRefreshCardReviews(), isMissingPhaseBTable(), BaselineComparisonMetrics, computeBaselineComparison() (+14 more)
+Cohesion: 0.17
+Nodes (21): GoogleReviewsOverviewPanelProps, captureInitialReviewBaselineIfMissing(), getDailyQuotaLimit(), isMissingPhaseBTable(), BaselineComparisonMetrics, computeBaselineComparison(), DEFAULT_PLACES_CACHE_TTL_MS, DEFAULT_PLACES_DAILY_QUOTA (+13 more)
 
 ### Community 94 - "Plan: Next.js 15 Initialization & Task P20 (Loyalty Database Migration & Types)"
 Cohesion: 0.29
@@ -613,9 +607,9 @@ Nodes (4): Founder Commercial & Copywriting Non-Negotiables, KUWI Governance Rul
 Cohesion: 0.40
 Nodes (4): 1. الطريقة الأولى: النشر المباشر عبر Git من لوحة Cloudflare (الأسهل — نشر تلقائي مع كل Push), 2. الطريقة الثانية: النشر من جهازك عبر CLI (Wrangler), 3. تحديث روابط التفعيل في Supabase بعد الحصول على دومين Cloudflare, KUWI — دليل النشر على Cloudflare Workers (بدلاً من Vercel)
 
-### Community 101 - "qr-contrast.ts"
-Cohesion: 0.18
-Nodes (17): ProfileQrCardProps, QrCustomizerPanel(), handleSave(), QrCustomizerPanelProps, CardDesignLayoutOption, CURATED_QR_PRESETS, DEFAULT_QR_CONFIG, getContrastRatio() (+9 more)
+### Community 101 - "Plan: Task P24 — Merchant Loyalty Dashboard & Management Actions"
+Cohesion: 0.50
+Nodes (3): File Plan, Plan: Task P24 — Merchant Loyalty Dashboard & Management Actions, Verification & QA
 
 ### Community 102 - "KUWI Public REST API v1 & Zapier Integration Guide"
 Cohesion: 0.40
@@ -641,17 +635,17 @@ Nodes (4): Detailed Tasks, Finalized Plan: Task P27 — Loyalty MVP Production R
 Cohesion: 0.40
 Nodes (4): File Plan, Finalized Plan: Arabic RTL Merchant Login Page (`app/auth/login/page.tsx`), Overview, Validation Plan
 
-### Community 108 - "org/[slug]/page.tsx"
-Cohesion: 0.22
-Nodes (13): GET(), ActivateCardClientProps, SmartBusinessCardClientProps, Task P31: Modular Database Schema & Types, Task P31: Modular Database Schema & Types, AppleWalletPassStructure, buildAppleWalletPassJson(), buildGoogleWalletPassObject() (+5 more)
+### Community 108 - "next"
+Cohesion: 0.08
+Nodes (26): createMeetingNoteAction(), extractBusinessCardOcrAction(), ALLOWED_EVENTS, POST(), MANIFEST_THEME_COLORS, GET(), dynamic, metadata (+18 more)
 
 ### Community 109 - "KUWI Unified Multi-Tenant NFC Platform — Master Architecture Plan (`P37`–`P40`)"
 Cohesion: 0.40
 Nodes (4): 1. Architectural Vision (Decentralized Multi-Entity Ownership), 2. Design System (`elayadesign/ai-design-skills` + `apple-hig-cro`), 3. Route Map & Authorization Matrix, KUWI Unified Multi-Tenant NFC Platform — Master Architecture Plan (`P37`–`P40`)
 
 ### Community 110 - "MerchantLoyaltyDashboard.tsx"
-Cohesion: 0.13
-Nodes (23): GlossyBarChart(), GlossyDonutChart(), PerCardAnalyticsPanel(), PerCardAnalyticsPanelProps, PeriodDeltaBadge(), RANGE_OPTIONS, GoldenVoucherCard(), MerchantLoyaltyDashboard() (+15 more)
+Cohesion: 0.23
+Nodes (14): GlossyBarChart(), GlossyDonutChart(), GlossyLineChart(), WowBadge(), PerCardAnalyticsPanel(), PerCardAnalyticsPanelProps, PeriodDeltaBadge(), RANGE_OPTIONS (+6 more)
 
 ### Community 111 - "Plan: Server Actions for Loyalty MVP (`app/actions/loyalty.ts`)"
 Cohesion: 0.40
@@ -669,9 +663,9 @@ Nodes (4): Detailed Tasks, Finalized Plan: Task P27 — Loyalty MVP Production R
 Cohesion: 0.40
 Nodes (4): File Plan, Finalized Plan: Arabic RTL Merchant Login Page (`app/auth/login/page.tsx`), Overview, Validation Plan
 
-### Community 115 - "consumeRateLimit"
-Cohesion: 0.14
-Nodes (22): AdminUserRecord, AuthActionResult, AuthErrorCode, checkPasswordResetRateLimitAction(), detectGoogleOnlyAccount(), hashEmailForLimit(), isAlreadyRegisteredError(), isInvalidCredentialsError() (+14 more)
+### Community 115 - "createSupabaseServerClient"
+Cohesion: 0.07
+Nodes (51): AdminUserRecord, AuthActionResult, AuthErrorCode, checkPasswordResetRateLimitAction(), detectGoogleOnlyAccount(), hashEmailForLimit(), isAlreadyRegisteredError(), isInvalidCredentialsError() (+43 more)
 
 ### Community 116 - "Ponytail"
 Cohesion: 0.40
@@ -694,8 +688,8 @@ Cohesion: 0.50
 Nodes (3): 1. Apple Wallet (`.pkpass`) Production Signing Setup, 2. Google Wallet (`GenericObject`) Production JWT Setup, Apple Wallet & Google Wallet Pass Structure Guide (KUWI)
 
 ### Community 122 - "Plan: Task P23 — Customer Loyalty UI at `/l/[slug]`"
-Cohesion: 0.21
-Nodes (6): File Plan, Plan: Task P23 — Customer Loyalty UI at `/l/[slug]`, Verification & QA, File Plan, Plan: Task P23 — Customer Loyalty UI at `/l/[slug]`, Verification & QA
+Cohesion: 0.50
+Nodes (3): File Plan, Plan: Task P23 — Customer Loyalty UI at `/l/[slug]`, Verification & QA
 
 ### Community 123 - "test-admin-analytics.mjs"
 Cohesion: 0.08
@@ -714,20 +708,20 @@ Cohesion: 0.50
 Nodes (3): Detailed Steps & File Plan, Overview, Plan: Avatar Supabase Storage Upload & Selective Field Privacy Toggles
 
 ### Community 127 - "test-customer-ui.mjs"
-Cohesion: 0.11
-Nodes (18): adminActions, businessMeta, cardType, dashboardActions, dashboardSrc, kuwiSwitchSrc, loadTsModule(), loyaltyMeta (+10 more)
+Cohesion: 0.12
+Nodes (16): adminActions, businessMeta, cardType, dashboardActions, dashboardSrc, loadTsModule(), loyaltyMeta, publicCardClient (+8 more)
 
 ### Community 128 - "test-copy-upgrade.mjs"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (13): blogArticles, copyStudy, expectedSheetMinRows, filesToScan, forbiddenPatterns, googleReviewsPage, homePage, individualsPage (+5 more)
 
 ### Community 129 - "Plan: Task P26 — End-to-End Verification Script & Smoke Tests"
 Cohesion: 0.50
 Nodes (3): File Plan, Plan: Task P26 — End-to-End Verification Script & Smoke Tests, Verification & QA
 
-### Community 130 - "[businessId]/page.tsx"
-Cohesion: 0.22
-Nodes (10): BusinessDashboardProps, dynamic, dynamic, MerchantLoyaltyPage(), MerchantDashboardView(), hasMerchantLoyaltyRole(), LOYALTY_MERCHANT_ROLES, LoyaltyRoleUserLike (+2 more)
+### Community 130 - "Plan: Task P23 — Customer Loyalty UI at `/l/[slug]`"
+Cohesion: 0.50
+Nodes (3): File Plan, Plan: Task P23 — Customer Loyalty UI at `/l/[slug]`, Verification & QA
 
 ### Community 131 - "Plan: Avatar Supabase Storage Upload & Selective Field Privacy Toggles"
 Cohesion: 0.50
@@ -737,53 +731,45 @@ Nodes (3): Detailed Steps & File Plan, Overview, Plan: Avatar Supabase Storage U
 Cohesion: 0.50
 Nodes (3): Deploy on Vercel, Getting Started, Learn More
 
-### Community 136 - "multi-reviews.ts"
-Cohesion: 0.33
-Nodes (5): MultiPlatformReviewsPanelProps, getActivePublicReviewLinks(), REVIEW_POLICY_NOTE_AR, ReviewPlatform, ReviewPlatformLink
+### Community 136 - "MultiPlatformReviewsPanel.tsx"
+Cohesion: 0.39
+Nodes (6): MultiPlatformReviewsPanel(), getActivePublicReviewLinks(), getDefaultReviewLinks(), normalizeReviewLinks(), REVIEW_PLATFORM_LABELS_AR, REVIEW_POLICY_NOTE_AR
 
 ### Community 137 - "test-admin-dashboard.mjs"
 Cohesion: 0.12
 Nodes (15): actionsSrc, fallback, filteredLarge, page2, parsed, query, reparsed, risky (+7 more)
 
-### Community 138 - "dashboard/page.tsx"
-Cohesion: 0.24
-Nodes (12): buildAnalyticsForCard(), buildDateKeys(), computeWowPercent(), dynamic, enrichCardsList(), RawEventRow, RawScanRow, buildCardChallengeBundle() (+4 more)
+### Community 138 - "smart-cards.ts"
+Cohesion: 0.07
+Nodes (48): AdminClientChallengeItem, buildAnalyticsForCard(), buildDateKeys(), computeWowPercent(), dynamic, enrichCardsList(), RawEventRow, RawScanRow (+40 more)
 
-### Community 139 - "vcard-compact.ts"
-Cohesion: 0.23
-Nodes (12): escapeVCardText(), GET(), buildCompactVCard(), buildCandidate(), CompactVCardInput, CompactVCardResult, escapeVCardValue(), NTAG215_VCARD_MAX_BYTES (+4 more)
+### Community 139 - "Plan: Task P24 — Merchant Loyalty Dashboard & Management Actions"
+Cohesion: 0.50
+Nodes (3): File Plan, Plan: Task P24 — Merchant Loyalty Dashboard & Management Actions, Verification & QA
 
 ### Community 140 - "AdminBatchDashboard.tsx"
-Cohesion: 0.10
-Nodes (31): AdminAuditLogEntry, AdminCardsPageResult, AdminClientReviewItem, AdminDailyScanStat, AdminGeoCityStat, AdminLoyaltyProgramSummary, AdminPlatformStats, AdminSchemaReadiness (+23 more)
+Cohesion: 0.14
+Nodes (26): AdminAuditLogEntry, AdminCardsPageResult, AdminClientReviewItem, AdminDailyScanStat, AdminGeoCityStat, AdminLoyaltyProgramSummary, AdminPlatformStats, AdminSchemaReadiness (+18 more)
 
 ### Community 141 - "verify-phase4-parity.ts"
-Cohesion: 0.43
-Nodes (5): assert(), loadTsModule(), customRequire(), main(), nodeRequire
-
-### Community 142 - "createSupabaseBrowserClient"
-Cohesion: 0.23
-Nodes (10): dynamic, ResetPasswordPageProps, handleGoogleSignIn(), ResetPasswordClient(), handleRequestReset(), handleUpdatePassword(), ResetPasswordClientProps, getPublicSupabaseEnv() (+2 more)
+Cohesion: 0.31
+Nodes (6): [tool, file, ...extra], assert(), loadTsModule(), customRequire(), main(), nodeRequire
 
 ### Community 143 - "KUWI Copy & Funnel Study (`feature/copy-upgrade`)"
 Cohesion: 0.17
 Nodes (11): 10 Hero Headline Options (Google Reviews Flagship `/google-reviews`), 10 Subhead Options, 1. Governance: 5 Committees × 11 Experts (55 Experts), 2. STEP 1 — Competitor Study: Tap (`gettap.co`), 3. STEP 2 — KUWI Repo Gap Analysis (`main` Audit), 4. STEP 3 — 10 Hero Headlines, 10 Subheads & `"ليه KUWI؟"` Story, 5. STEP 4 — 20 Arabic SEO Blog Topics (`كافيهات، مطاعم، عيادات، صالونات`), Committee Decisions Log (+3 more)
 
-### Community 144 - "Customer Dashboard UI Fixes — Card Type Separation & Apple iOS Switches (`fix/customer-ui`)"
-Cohesion: 0.20
-Nodes (9): 1. Builder Proposals (Committees Alpha, Beta, Gamma — 11 Experts Each), 2. Red-Team Attack (Committee Delta — 11 Experts), 3. Final Decision (Committee Epsilon — 11 Experts), Committee Alpha — Card Type Capabilities & Security Model (11 Experts), Committee Beta — Apple iOS Switch UX (`toggles.md` & `right-to-left.md`) (11 Experts), Committee Gamma — Customer Dashboard Cleanup & Instant-Apply Flow (11 Experts), Customer Dashboard UI Fixes — Card Type Separation & Apple iOS Switches (`fix/customer-ui`), KUWI Customer Dashboard UI Audit & Architecture Decisions (`fix/customer-ui`) (+1 more)
-
 ### Community 146 - "typescript"
-Cohesion: 0.33
-Nodes (5): [tool, file, ...extra], assert(), loadFreeProfileModule(), runComplianceScan(), runVerification()
+Cohesion: 0.39
+Nodes (6): typescript@^5, typescript, assert(), loadFreeProfileModule(), runComplianceScan(), runVerification()
 
 ### Community 147 - "dashboard/page.tsx"
-Cohesion: 0.11
-Nodes (39): AdminClientChallengeItem, adminUpsertChallengeEnrollmentAction(), adminVerifyReturnVideoAction(), ensureEnrollmentExists(), getAuthorizedChallengeCard(), getCardChallengeBundleAction(), logDailyApplyAction(), logWeeklyPhotoUpdateAction() (+31 more)
+Cohesion: 0.19
+Nodes (24): adminUpsertChallengeEnrollmentAction(), adminVerifyReturnVideoAction(), ensureEnrollmentExists(), getAuthorizedChallengeCard(), getCardChallengeBundleAction(), logDailyApplyAction(), logWeeklyPhotoUpdateAction(), submitReturnVideoAction() (+16 more)
 
-### Community 148 - "Refined Plan: Unified NFC & Dynamic QR Platform Setup (Tasks P30 & P31)"
-Cohesion: 0.40
-Nodes (4): Overview, Refined Plan: Unified NFC & Dynamic QR Platform Setup (Tasks P30 & P31), Task P30: Git Isolation & Architecture Spec, Verification & Stop Condition
+### Community 148 - "BusinessCard"
+Cohesion: 0.12
+Nodes (18): ActivateCardClientProps, SmartBusinessCardClientProps, CrmLeadItem, Overview, Refined Plan: Unified NFC & Dynamic QR Platform Setup (Tasks P30 & P31), Task P30: Git Isolation & Architecture Spec, Task P31: Modular Database Schema & Types, Verification & Stop Condition (+10 more)
 
 ### Community 149 - "verify-phase1-parity.ts"
 Cohesion: 0.48
@@ -798,28 +784,20 @@ Cohesion: 0.50
 Nodes (3): Current State (Phase B — Read-Only), Design Note: Google Business Profile (GBP) OAuth 2.0 Review Replies (Future Phase), Future Architecture for Live Replies (GBP OAuth 2.0)
 
 ### Community 152 - "typescript"
-Cohesion: 0.32
-Nodes (5): typescript@^5, typescript, assert(), loadServerCryptoModule(), runVerification()
+Cohesion: 0.38
+Nodes (3): assert(), loadServerCryptoModule(), runVerification()
 
 ### Community 153 - "AdminBatchDashboard"
-Cohesion: 0.15
-Nodes (17): exportAdminCardsCsvAction(), sanitizeCsvCell(), AdminBatchDashboard(), handleAddFleetCards(), handleCreateCompany(), handleExportServerCsv(), handleGenerateBatch(), handleOverrideCardTarget() (+9 more)
+Cohesion: 0.18
+Nodes (14): AdminBatchDashboard(), handleAddFleetCards(), handleCreateCompany(), handleExportServerCsv(), handleGenerateBatch(), handleOverrideCardTarget(), handleProvisionIndividual(), handleRefreshAnalytics() (+6 more)
 
 ### Community 154 - "2. Miro-Style Click-by-Click Flowcharts (Every Page & Every Button)"
 Cohesion: 0.22
 Nodes (8): 1. System Architecture Breakdown, 2. Miro-Style Click-by-Click Flowcharts (Every Page & Every Button), Flow 1: Public Sales & Onboarding Pages (`/`, `/individuals`, `/business`, `/google-reviews`, `/free`, `/auth/login`, `/privacy`, `/terms`), Flow 2: Physical NFC / QR Scan, Activation & Personal Card (`/q/[code]`, `/activate/[code]`, `/c/[slug]`), Flow 3: Client Dashboard, Company Portal & 21-Day Course (`/dashboard`, `/dashboard/course`, `/org/[slug]`), Flow 4: Super-Admin Command Center (`/admin`), Flow 5: Phase D Permission Mega Matrix & Feature Gating (`/admin?tab=matrix` -> `/dashboard`), KUWI v2 — Architecture Breakdown & Miro-Style Click-by-Click Flowchart
 
-### Community 155 - "CardWithDetails"
-Cohesion: 0.24
-Nodes (10): CompanyPortalClientProps, AchievementsStripProps, ProfileSwitcherBarProps, TeamWorkspacePanelProps, UnifiedClientDashboardProps, AchievementsInput, evaluateAchievements(), AchievementItem (+2 more)
-
 ### Community 156 - "actions/free-profile.ts"
-Cohesion: 0.10
-Nodes (34): createFreeDigitalProfileAction(), CreateFreeProfilePayload, CreateFreeProfileResult, generateSixCharCode(), hashKey(), isMissingColumnError(), isMissingTableError(), normalizeOptionalSocial() (+26 more)
-
-### Community 157 - "Refined Plan: Unified NFC & Dynamic QR Platform Setup (Tasks P30 & P31)"
-Cohesion: 0.40
-Nodes (4): Overview, Refined Plan: Unified NFC & Dynamic QR Platform Setup (Tasks P30 & P31), Task P30: Git Isolation & Architecture Spec, Verification & Stop Condition
+Cohesion: 0.08
+Nodes (43): createFreeDigitalProfileAction(), CreateFreeProfilePayload, CreateFreeProfileResult, generateSixCharCode(), hashKey(), isMissingColumnError(), isMissingTableError(), normalizeOptionalSocial() (+35 more)
 
 ### Community 158 - "KuwiBrandedLoader"
 Cohesion: 0.48
@@ -833,31 +811,27 @@ Nodes (3): Findings, Overview, Plan: Git Diagnostic & Status Verification for Sy
 Cohesion: 0.29
 Nodes (5): BLOG_ARTICLES, BLOG_TOPICS_ROADMAP, BlogArticle, BlogArticleSection, BlogTopicRoadmapItem
 
-### Community 161 - "parseSocialLinks"
-Cohesion: 0.50
-Nodes (4): GET(), MANIFEST_THEME_COLORS, handleCardSelect(), parseSocialLinks()
-
 ### Community 162 - "Plan: Task P21 — Server Crypto, Phone Normalization & Signed Cookie Core"
 Cohesion: 0.40
 Nodes (4): File Plan, Overview, Plan: Task P21 — Server Crypto, Phone Normalization & Signed Cookie Core, Proposed Diff Outline (for Implementation Agent)
 
 ## Knowledge Gaps
-- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **5 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `next` connect `blog/[slug]/page.tsx` to `dashboard.ts`, `ArrowUpLeftIcon`, `crm-api.ts`, `[businessId]/page.tsx`, `actions/meeting-notes.ts`, `CloseIcon`, `package.json`, `CheckIcon`, `loyalty-merchant.ts`, `login/page.tsx`, `actions/lead-followup.ts`, `vcard-compact.ts`, `dashboard/page.tsx`, `AdminBatchDashboard.tsx`, `createSupabaseBrowserClient`, `Icons.tsx`, `rate-limit.ts`, `dashboard/page.tsx`, `feature-matrix.ts`, `admin.ts`, `app/page.tsx`, `supabase-admin.ts`, `actions/free-profile.ts`, `smart-cards.ts`, `parseSocialLinks`, `getServerSupabaseEnv`, `reviews.ts`, `UnifiedClientDashboard`, `isSuperAdminEmail`, `getSupabaseAdmin`, `ai-articles.ts`, `l/[slug]/page.tsx`, `react`, `qr/[slug]/route.ts`, `actions/teams.ts`, `AdminCardsInventorySection.tsx`, `org/[slug]/page.tsx`, `MerchantLoyaltyDashboard.tsx`, `consumeRateLimit`, `offline/page.tsx`?**
-  _High betweenness centrality (0.039) - this node is a cross-community bridge._
+- **Why does `next` connect `next` to `dashboard.ts`, `ArrowUpLeftIcon`, `crm-api.ts`, `package.json`, `CheckIcon`, `loyalty-merchant.ts`, `login/page.tsx`, `actions/lead-followup.ts`, `smart-cards.ts`, `AdminBatchDashboard.tsx`, `ReportBrokenCardModal.tsx`, `Icons.tsx`, `MultiPlatformReviewsPanel.tsx`, `dashboard/page.tsx`, `feature-matrix.ts`, `admin.ts`, `app/page.tsx`, `c/[slug]/page.tsx`, `actions/free-profile.ts`, `smart-cards.ts`, `reviews.ts`, `UnifiedClientDashboard.tsx`, `isSuperAdminEmail`, `getSupabaseAdmin`, `ai-articles.ts`, `blog/[slug]/page.tsx`, `l/[slug]/page.tsx`, `react`, `actions/teams.ts`, `AdminCardsInventorySection.tsx`, `test-kuwi-v2-phase-a.ts`, `MerchantLoyaltyDashboard.tsx`, `createSupabaseServerClient`, `offline/page.tsx`?**
+  _High betweenness centrality (0.067) - this node is a cross-community bridge._
 - **Are the 3 inferred relationships involving `isSuperAdminEmail()` (e.g. with `Architecture, Flowchart & Graphify Sync Rule` and `Committee Delta — Red Team: Adversarial Security, Compliance & Edge-Case Audit (11 Experts)`) actually correct?**
   _`isSuperAdminEmail()` has 3 INFERRED edges - model-reasoned connections that need verification._
 - **Should `dashboard.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.13513513513513514 - nodes in this community are weakly interconnected._
-- **Why does `react` connect `react` to `ArrowUpLeftIcon`, `crm-api.ts`, `actions/meeting-notes.ts`, `CloseIcon`, `package.json`, `CheckIcon`, `actions/lead-followup.ts`, `AdminBatchDashboard.tsx`, `createSupabaseBrowserClient`, `Icons.tsx`, `admin-analytics.ts`, `dashboard/page.tsx`, `feature-matrix.ts`, `app/page.tsx`, `CardWithDetails`, `KuwiBrandedLoader`, `smart-cards.ts`, `KuwiSwitch.tsx`, `getServerSupabaseEnv`, `reviews.ts`, `UnifiedClientDashboard`, `getSupabaseAdmin`, `ai-articles.ts`, `blog/[slug]/page.tsx`, `l/[slug]/page.tsx`, `qr/[slug]/route.ts`, `actions/teams.ts`, `AdminCardsInventorySection.tsx`, `qr-contrast.ts`, `MerchantLoyaltyDashboard.tsx`, `offline/page.tsx`?**
-  _High betweenness centrality (0.026) - this node is a cross-community bridge._
+  _Cohesion score 0.12307692307692308 - nodes in this community are weakly interconnected._
+- **Why does `react` connect `react` to `dashboard.ts`, `ArrowUpLeftIcon`, `crm-api.ts`, `CustomerLoyaltyCard.tsx`, `LeadsCrmPanel.tsx`, `package.json`, `CheckIcon`, `MultiPlatformReviewsPanel.tsx`, `smart-cards.ts`, `actions/lead-followup.ts`, `AdminBatchDashboard.tsx`, `ReportBrokenCardModal.tsx`, `Icons.tsx`, `admin-analytics.ts`, `feature-matrix.ts`, `dashboard/page.tsx`, `admin.ts`, `app/page.tsx`, `KuwiBrandedLoader`, `smart-cards.ts`, `reviews.ts`, `UnifiedClientDashboard.tsx`, `ai-articles.ts`, `blog/[slug]/page.tsx`, `l/[slug]/page.tsx`, `actions/teams.ts`, `AdminCardsInventorySection.tsx`, `next`, `MerchantLoyaltyDashboard.tsx`, `createSupabaseServerClient`, `offline/page.tsx`?**
+  _High betweenness centrality (0.024) - this node is a cross-community bridge._
 - **Should `ArrowUpLeftIcon` be split into smaller, more focused modules?**
-  _Cohesion score 0.08771929824561403 - nodes in this community are weakly interconnected._
-- **Why does `CheckIcon()` connect `CheckIcon` to `ArrowUpLeftIcon`, `crm-api.ts`, `CloseIcon`, `actions/lead-followup.ts`, `AdminBatchDashboard.tsx`, `Icons.tsx`, `dashboard/page.tsx`, `app/page.tsx`, `AdminBatchDashboard`, `getServerSupabaseEnv`, `reviews.ts`, `UnifiedClientDashboard`, `getSupabaseAdmin`, `ai-articles.ts`, `blog/[slug]/page.tsx`, `l/[slug]/page.tsx`, `react`, `actions/teams.ts`, `AdminCardsInventorySection.tsx`, `qr-contrast.ts`, `MerchantLoyaltyDashboard.tsx`?**
-  _High betweenness centrality (0.014) - this node is a cross-community bridge._
+  _Cohesion score 0.09831649831649832 - nodes in this community are weakly interconnected._
+- **Why does `CheckIcon()` connect `CheckIcon` to `dashboard.ts`, `ArrowUpLeftIcon`, `crm-api.ts`, `CustomerLoyaltyCard.tsx`, `LeadsCrmPanel.tsx`, `MultiPlatformReviewsPanel.tsx`, `actions/lead-followup.ts`, `AdminBatchDashboard.tsx`, `Icons.tsx`, `dashboard/page.tsx`, `app/page.tsx`, `AdminBatchDashboard`, `reviews.ts`, `UnifiedClientDashboard.tsx`, `ai-articles.ts`, `blog/[slug]/page.tsx`, `react`, `actions/teams.ts`, `AdminCardsInventorySection.tsx`, `MerchantLoyaltyDashboard.tsx`?**
+  _High betweenness centrality (0.015) - this node is a cross-community bridge._
 - **Should `crm-api.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.06321334503950835 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07792207792207792 - nodes in this community are weakly interconnected._

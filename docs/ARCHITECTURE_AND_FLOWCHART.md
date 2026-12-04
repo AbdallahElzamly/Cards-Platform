@@ -220,7 +220,8 @@ flowchart LR
 | `/dashboard` (`overview`) | `تحديث القراءة` | `getCardGoogleReviewsOverviewAction(true)` | 15m cooldown + daily quota; refreshes `card_place_reviews_cache` |
 | `/dashboard` (`overview`) | `الرد على التقييمات (GBP OAuth)` | Disabled button (`aria-disabled="true"`) | Toggles engineering OAuth note |
 | `/dashboard` (`edit` review) | `فحص ومعاينة المكان` → `تأكيد وحفظ` | `previewMerchantMapsLinkAction()` → `updateReviewCardTargetUrlAction()` | Blocked if `target_locked=true`; updates `cards` + increments `target_change_count` + logs `card_target_changes` |
-| `/dashboard` (`privacy`) | `نشطة` / `مفقودة` | `updateCardStatusModeAction()` | Updates `cards.status` + `business_cards.social_links.lost_mode` |
+| `/dashboard` (`overview`, `privacy`) | Shared `Toggle` switches + `role="radiogroup"` mode selector | `updateCardPrivacyAction()` / `updateCardStatusModeAction()` | Instant field visibility & Lost Mode sync in `cards` / `business_cards.social_links` |
+| `/c/[slug]` (Owner Bar) | Shared `Toggle` switches + segmented presets (`وضع العمل` / `اجتماعي` / `الكل`) | `updateCardPrivacyAction()` | Instant live visibility update on public card |
 | `/dashboard` (`privacy`) | `الإبلاغ عن كارت تالف` | `reportBrokenCardAction()` | Inserts `card_fault_reports` (`status='open'`) |
 | `/dashboard` (`course`) | `تحديد كمشاهد` (Days 1–21) | `toggleCourseLessonWatchedAction()` | Upserts/deletes `course_lesson_progress` |
 | `/dashboard` (`course`) | `تم التطبيق اليوم ✓` | `logDailyApplyAction()` | Upserts `challenge_daily_logs` for today |

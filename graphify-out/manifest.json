@@ -30,9 +30,9 @@
     "semantic_hash": ""
   },
   "app/actions/admin.ts": {
-    "mtime": 1796360029.6209092,
-    "seen": 1796363479.8675797,
-    "ast_hash": "901112a3db3a325bae813c03fddcf89a",
+    "mtime": 1796363891.7572205,
+    "seen": 1796363945.4618368,
+    "ast_hash": "bd003eff144f79ea5ba0ac7a20633500",
     "semantic_hash": ""
   },
   "app/actions/ai-articles.ts": {
@@ -1649,18 +1649,6 @@
     "ast_hash": "a2760511c65806022ad20adf74370ff3",
     "semantic_hash": ""
   },
-  "app/dev/toggles-preview/PreviewClient.tsx": {
-    "mtime": 1796250078.4847798,
-    "seen": 1796250910.7775102,
-    "ast_hash": "b0115fe3c722fa7323a48d418f17db80",
-    "semantic_hash": ""
-  },
-  "app/dev/toggles-preview/page.tsx": {
-    "mtime": 1796249950.3741438,
-    "seen": 1796250910.7775137,
-    "ast_hash": "86806eeb6abf58ee0d09d24b75a96fb5",
-    "semantic_hash": ""
-  },
   "components/admin/AdminFaultReportsPanel.tsx": {
     "mtime": 1796285745.493398,
     "seen": 1796286464.840598,
@@ -1800,9 +1788,9 @@
     "semantic_hash": ""
   },
   "docs/ARCHITECTURE_AND_FLOWCHART.md": {
-    "mtime": 1796286202.3835146,
-    "seen": 1796286464.8673363,
-    "ast_hash": "caa2a0b60c9e6a378b2c9664fbc30ca8",
+    "mtime": 1796363895.2662485,
+    "seen": 1796363945.517544,
+    "ast_hash": "259efc70c608c64f2fd9163570f325be",
     "semantic_hash": ""
   },
   "docs/DATABASE_SETUP_GUIDE.md": {
@@ -1913,12 +1901,6 @@
     "ast_hash": "9b69217f53c01ff5d407e2761beb7acd",
     "semantic_hash": ""
   },
-  "components/ui/KuwiSwitch.tsx": {
-    "mtime": 1796359954.779516,
-    "seen": 1796363479.8823986,
-    "ast_hash": "fe9a109ff59d65644cefb55f19f99ce5",
-    "semantic_hash": ""
-  },
   "lib/blog-articles.ts": {
     "mtime": 1796359955.208768,
     "seen": 1796363479.8839524,
@@ -1950,9 +1932,9 @@
     "semantic_hash": ""
   },
   "scripts/test-customer-ui.mjs": {
-    "mtime": 1796359955.2137654,
-    "seen": 1796363479.8896666,
-    "ast_hash": "0d75a19b7537e025aaec3199396fe77b",
+    "mtime": 1796363912.4262092,
+    "seen": 1796363945.4960458,
+    "ast_hash": "a75d89bdab0d1dbeb7b383ecbeaaf8d2",
     "semantic_hash": ""
   },
   "docs/admin-fixes.md": {
@@ -1971,6 +1953,12 @@
     "mtime": 1796359955.2117667,
     "seen": 1796363479.9059758,
     "ast_hash": "a38ec1a7f08fa444a0959c9e56744929",
+    "semantic_hash": ""
+  },
+  ".cursor/settings.json": {
+    "mtime": 1796374364.2963896,
+    "seen": 1796374633.8756597,
+    "ast_hash": "b092f1c8cd2fa50dbe6d8207061ca968",
     "semantic_hash": ""
   },
   "package-lock.json": {

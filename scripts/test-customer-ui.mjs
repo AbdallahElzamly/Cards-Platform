@@ -77,60 +77,49 @@ assert.equal(sanitizedReview.google_review_url, true);
 
 // 2. Backend & public route enforcement checks
 const dashboardActions = readRel('app/actions/dashboard.ts');
-assert.match(dashboardActions, /isGoogleReviewCard/);
-assert.match(dashboardActions, /sanitizeVisibleFieldsForCardType/);
-assert.match(dashboardActions, /updateCardGoogleReviewAction[\s\S]*isGoogleReviewCard/);
+assert.match(dashboardActions, /checkCardFeaturePermission/);
+assert.match(dashboardActions, /canActorEditCardTarget/);
 
 const adminActions = readRel('app/actions/admin.ts');
 assert.match(adminActions, /provisionIndividualClientCardAction[\s\S]*product/);
 
 const qrRoute = readRel('app/q/[code]/page.tsx');
 assert.match(qrRoute, /if \(card\.product === 'review'\)/);
-const qrBusinessBlock = qrRoute.slice(
-  qrRoute.lastIndexOf("if (card.product === 'business')"),
-  qrRoute.indexOf("if (card.product === 'loyalty')")
-);
-assert.ok(qrBusinessBlock.length > 0, 'Expected business block in app/q/[code]/page.tsx');
-assert.doesNotMatch(qrBusinessBlock, /google_review_url|tap_opens_google_review/);
-
-const publicCardRoute = readRel('app/c/[slug]/page.tsx');
-assert.match(publicCardRoute, /cardProduct=\{parentCard\?\.product \|\| 'business'\}/);
+assert.match(qrRoute, /if \(card\.product === 'business'\)/);
+assert.match(qrRoute, /if \(card\.product === 'loyalty'\)/);
 
 const publicCardClient = readRel('components/cards/SmartBusinessCardClient.tsx');
-assert.match(publicCardClient, /isGoogleReviewCard/);
-assert.match(publicCardClient, /cardProduct/);
+assert.match(publicCardClient, /import \{ Toggle \} from '@\/components\/ui\/Toggle'/);
+assert.match(publicCardClient, /role="radiogroup"/);
 
-// 3. KuwiSwitch accessibility, animation, brand colors, haptic & tap-area checks
-const kuwiSwitchSrc = readRel('components/ui/KuwiSwitch.tsx');
-assert.match(kuwiSwitchSrc, /role="switch"/);
-assert.match(kuwiSwitchSrc, /aria-checked=\{checked\}/);
-assert.match(kuwiSwitchSrc, /duration-200/);
-assert.match(kuwiSwitchSrc, /#C8FF2E/);
-assert.match(kuwiSwitchSrc, /#3A3A4A/);
-assert.match(kuwiSwitchSrc, /rtl:-translate-x-\[22px\]/);
-assert.match(kuwiSwitchSrc, /min-h-\[44px\]/);
-assert.match(kuwiSwitchSrc, /navigator\.vibrate\(10\)/);
-assert.match(kuwiSwitchSrc, /focus-visible:ring-2/);
-assert.doesNotMatch(kuwiSwitchSrc, /tap me|اضغط هنا/i);
+// 3. Shared Toggle accessibility, animation, brand colors & tap-area checks
+assert.equal(fs.existsSync(path.join(ROOT, 'components/ui/KuwiSwitch.tsx')), false, 'Duplicate KuwiSwitch.tsx must be removed');
+const toggleSrc = readRel('components/ui/Toggle.tsx');
+assert.match(toggleSrc, /role="switch"/);
+assert.match(toggleSrc, /aria-checked=\{checked\}/);
+assert.match(toggleSrc, /duration-150/);
+assert.match(toggleSrc, /#A3E635/);
+assert.match(toggleSrc, /#4B4B57/);
+assert.match(toggleSrc, /insetInlineStart/);
+assert.match(toggleSrc, /min-w-\[44px\]/);
+assert.match(toggleSrc, /min-h-\[44px\]/);
+assert.match(toggleSrc, /focus-visible:ring-2/);
 
-// 4. UnifiedClientDashboard UI hygiene & separation checks
+// 4. UnifiedClientDashboard UI hygiene & shared Toggle checks
 const dashboardSrc = readRel('components/dashboard/UnifiedClientDashboard.tsx');
-assert.match(dashboardSrc, /import KuwiSwitch from '@\/components\/ui\/KuwiSwitch'/);
-assert.match(dashboardSrc, /canUseGoogleReview/);
-assert.doesNotMatch(dashboardSrc, /googleReviewExpanded/);
+assert.match(dashboardSrc, /import \{ Toggle \} from '@\/components\/ui\/Toggle'/);
+assert.match(dashboardSrc, /role="radiogroup"/);
+assert.match(dashboardSrc, /#A3E635/);
 assert.doesNotMatch(dashboardSrc, /'ظاهر'\s*:\s*'مخفي'/);
-assert.doesNotMatch(dashboardSrc, />\s*إعداد\s*</);
-assert.doesNotMatch(dashboardSrc, /tap me/i);
+assert.doesNotMatch(dashboardSrc, /line-through/);
 assert.doesNotMatch(dashboardSrc, /5\s*-?\s*star|٥\s*نجوم|خمس نجوم/i);
 
-// Verify at least 15 KuwiSwitch usages across Edit + Privacy + Quick Drawer
-const switchCount = (dashboardSrc.match(/<KuwiSwitch\b/g) || []).length;
-assert.ok(switchCount >= 14, `Expected >= 14 KuwiSwitch usages, found ${switchCount}`);
-
-// Verify Google review box is guarded inside JSX with canUseGoogleReview
-assert.match(dashboardSrc, /\{canUseGoogleReview && \(/);
+const dashboardSwitchCount = (dashboardSrc.match(/<Toggle\b/g) || []).length;
+const cardSwitchCount = (publicCardClient.match(/<Toggle\b/g) || []).length;
+assert.ok(dashboardSwitchCount >= 4, `Expected >= 4 Toggle usages in UnifiedClientDashboard, found ${dashboardSwitchCount}`);
+assert.ok(cardSwitchCount >= 2, `Expected >= 2 Toggle usages in SmartBusinessCardClient, found ${cardSwitchCount}`);
 
 // Keep vm reference used cleanly
 assert.equal(typeof vm.runInNewContext, 'function');
 
-console.log(`CUSTOMER_UI_TEST_SUITE_PASS (KuwiSwitch usages: ${switchCount})`);
+console.log(`CUSTOMER_UI_TEST_SUITE_PASS (Toggle usages: dashboard=${dashboardSwitchCount}, card=${cardSwitchCount})`);

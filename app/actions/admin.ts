@@ -253,8 +253,9 @@ export async function findAuthUserByEmail(email: string): Promise<UserLookupResu
 
     console.error(`[AuthLookup] Page limit exhaustion reached (${maxPages} pages)`);
     return { status: 'lookup_error', code: 'PAGE_LIMIT_EXHAUSTION' };
-  } catch (err: any) {
-    console.error(`[AuthLookup] Thrown exception during lookup:`, err?.message || 'unknown');
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'unknown';
+    console.error(`[AuthLookup] Thrown exception during lookup:`, message);
     return { status: 'lookup_error', code: 'THROWN_EXCEPTION' };
   }
 }
